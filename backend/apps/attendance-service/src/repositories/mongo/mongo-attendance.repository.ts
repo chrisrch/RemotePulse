@@ -1,0 +1,84 @@
+import { Inject, Injectable } from '@nestjs/common';
+
+import { Collection, Db, Filter, ObjectId, WithId } from 'mongodb';
+import { IAttendanceRepository } from '../attendance-repository.interface';
+import { MONGO_DB } from '@shared/database';
+import { AttendanceInput, AttendanceListQuery, AttendanceRecord } from '@shared/dto/attendance';
+import { PageQuery, Paginated } from '@shared/index';
+
+export interface AttendanceDoc {
+  _id: ObjectId;
+  employeeId: string;
+  date: string; // YYYY-MM-DD (strings compare lexicographically -> range queries work)
+  clockInAt: Date;
+  photoPath: string;
+  note: string | null;
+  createdAt: Date;
+}
+
+function toRecord(doc: WithId<AttendanceDoc>): AttendanceRecord {
+  return {
+    id: doc._id.toHexString(),
+    employeeId: doc.employeeId,
+    date: doc.date,
+    clockInAt: doc.clockInAt,
+    photoPath: doc.photoPath,
+    note: doc.note ?? null,
+    createdAt: doc.createdAt,
+  };
+}
+
+@Injectable()
+export class MongoAttendanceRepository implements IAttendanceRepository {
+  private readonly collection: Collection<AttendanceDoc>;
+
+  constructor(@Inject(MONGO_DB) db: Db) {
+    this.collection = db.collection<AttendanceDoc>('attendances');
+  }
+
+  async create(input: AttendanceInput): Promise<AttendanceRecord> {
+    const oid = ObjectId.isValid(input.id) ? new ObjectId(input.id) : new ObjectId();
+    const doc: AttendanceDoc = {
+      _id: oid,
+      employeeId: input.employeeId,
+      date: input.date,
+      clockInAt: input.clockInAt,
+      photoPath: input.photoPath,
+      note: input.note,
+      createdAt: input.createdAt,
+    };
+    await this.collection.insertOne(doc);
+    return toRecord(doc as WithId<AttendanceDoc>);
+  }
+
+  async findById(id: string): Promise<AttendanceRecord | null> {
+    if (!ObjectId.isValid(id)) return null;
+    const doc = await this.collection.findOne({ _id: new ObjectId(id) });
+    return doc ? toRecord(doc) : null;
+  }
+
+  async listByEmployee(employeeId: string, query: PageQuery): Promise<Paginated<AttendanceRecord>> {
+    return this.listAll({ employeeId }, query);
+  }
+
+  async listAll(filters: AttendanceListQuery, query: PageQuery): Promise<Paginated<AttendanceRecord>> {
+    const filter: Filter<AttendanceDoc> = {};
+    if (filters.employeeId) filter.employeeId = filters.employeeId;
+    if (filters.employeeIds && filters.employeeIds.length > 0) filter.employeeId = { $in: filters.employeeIds };
+    if (filters.from || filters.to) {
+      filter.date = {};
+      if (filters.from) filter.date.$gte = filters.from;
+      if (filters.to) filter.date.$lte = filters.to;
+    }
+    const [total, docs] = await Promise.all([
+      this.collection.countDocuments(filter),
+      this.collection
+        .find(filter)
+        .sort({ clockInAt: -1, _id: 1 })
+        .skip((query.page - 1) * query.limit)
+        .limit(query.limit)
+        .toArray(),
+    ]);
+    return { items: docs.map(toRecord), total, page: query.page, limit: query.limit };
+  }
+}

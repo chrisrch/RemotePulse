@@ -1,4 +1,44 @@
 export * from './database';
 export * from './domain/employee.entity';
 export * from './domain/attendance.entity';
+export * from './domain/error'
+export * from './dto/attendance'
 export * from './config/app-config.module';
+
+export const AUTH_PATTERNS = {
+  LOGIN: { cmd: 'auth.login' },
+} as const;
+
+export const EMPLOYEE_PATTERNS = {
+  LIST: { cmd: 'employee.list' },
+  LOOKUP: { cmd: 'employee.lookup' },
+  GET: { cmd: 'employee.get' },
+  CREATE: { cmd: 'employee.create' },
+  UPDATE: { cmd: 'employee.update' },
+  DELETE: { cmd: 'employee.delete' },
+} as const;
+
+export const ATTENDANCE_PATTERNS = {
+  CREATE: { cmd: 'attendance.create' },
+  MY_HISTORY: { cmd: 'attendance.myHistory' },
+  LIST_ALL: { cmd: 'attendance.listAll' },
+  GET: { cmd: 'attendance.get' },
+} as const;
+
+export interface ListQueryDto {
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface PageQuery extends ListQueryDto {
+  page: number;
+  limit: number;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  total: number;
+  page: number;
+  limit: number;
+}

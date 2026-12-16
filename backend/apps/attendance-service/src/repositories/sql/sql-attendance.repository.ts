@@ -1,0 +1,108 @@
+import { IAttendanceRepository } from '../attendance-repository.interface';
+import { AttendanceInput, AttendanceListQuery, AttendanceRecord } from '@shared/dto/attendance';
+import { PageQuery, Paginated, SqlExecutor } from '@shared/index';
+
+export interface AttendanceRow {
+  id: string;
+  employee_id: string;
+  date: string | Date;
+  clock_in_at: Date | string;
+  photo_path: string;
+  note: string | null;
+  created_at: Date | string;
+}
+
+export function mapAttendanceRow(row: AttendanceRow): AttendanceRecord {
+  const dateValue = row.date instanceof Date ? row.date.toISOString().slice(0, 10) : String(row.date).slice(0, 10);
+  return {
+    id: String(row.id),
+    employeeId: String(row.employee_id),
+    date: dateValue,
+    clockInAt: row.clock_in_at instanceof Date ? row.clock_in_at : new Date(row.clock_in_at),
+    photoPath: row.photo_path,
+    note: row.note,
+    createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
+  };
+}
+
+/**
+ * Raw-SQL attendance repository shared by MySQL and PostgreSQL.
+ * Subclasses only differ in placeholder syntax and date-range parameter types.
+ */
+export abstract class SqlAttendanceRepository implements IAttendanceRepository {
+  protected constructor(protected readonly db: SqlExecutor) { }
+
+  protected abstract placeholders(count: number, startAt?: number): string;
+  /** MySQL needs 'YYYY-MM-DD 23:59:59' for DATETIME comparison; Postgres accepts ISO strings/dates. */
+  protected abstract toDbDateTime(date: string, endOfDay: boolean): string;
+  /** Driver-specific expression to return the DATE column as a plain 'YYYY-MM-DD' string. */
+  protected abstract dateColumnSelect(): string;
+
+  private selectColumns(): string {
+    return `id, employee_id, ${this.dateColumnSelect()} AS date, clock_in_at, photo_path, note, created_at`;
+  }
+
+  private buildFilters(filters: AttendanceListQuery, startIndex: number): { where: string; params: unknown[] } {
+    const clauses: string[] = [];
+    const params: unknown[] = [];
+
+    if (filters.employeeId) {
+      params.push(filters.employeeId);
+      clauses.push(`employee_id = ${this.placeholders(1, startIndex + params.length - 1)}`);
+    }
+    if (filters.employeeIds && filters.employeeIds.length > 0) {
+      const placeholders = filters.employeeIds.map((id) => {
+        params.push(id);
+        return this.placeholders(1, startIndex + params.length - 1);
+      });
+      clauses.push(`employee_id IN (${placeholders.join(', ')})`);
+    }
+    if (filters.from) {
+      params.push(this.toDbDateTime(filters.from, false));
+      clauses.push(`clock_in_at >= ${this.placeholders(1, startIndex + params.length - 1)}`);
+    }
+    if (filters.to) {
+      params.push(this.toDbDateTime(filters.to, true));
+      clauses.push(`clock_in_at <= ${this.placeholders(1, startIndex + params.length - 1)}`);
+    }
+    return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
+  }
+
+  async create(input: AttendanceInput): Promise<AttendanceRecord> {
+    await this.db.execute(
+      `INSERT INTO attendances (id, employee_id, date, clock_in_at, photo_path, note, created_at)
+       VALUES (${this.placeholders(7)})`,
+      [input.id, input.employeeId, input.date, input.clockInAt, input.photoPath, input.note, input.createdAt],
+    );
+    return { ...input };
+  }
+
+  async findById(id: string): Promise<AttendanceRecord | null> {
+    const rows = await this.db.query<AttendanceRow>(
+      `SELECT ${this.selectColumns()} FROM attendances WHERE id = ${this.placeholders(1)}`,
+      [id],
+    );
+    return rows[0] ? mapAttendanceRow(rows[0]) : null;
+  }
+
+  async listByEmployee(employeeId: string, query: PageQuery): Promise<Paginated<AttendanceRecord>> {
+    return this.listAll({ employeeId }, query);
+  }
+
+  async listAll(filters: AttendanceListQuery, query: PageQuery): Promise<Paginated<AttendanceRecord>> {
+    const { where, params } = this.buildFilters(filters, 1);
+    const countRows = await this.db.query<{ total: number | string }>(
+      `SELECT COUNT(*) AS total FROM attendances ${where}`,
+      params,
+    );
+    const total = Number(countRows[0]?.total ?? 0);
+
+    const pLimit = this.placeholders(1, params.length + 1);
+    const pOffset = this.placeholders(1, params.length + 2);
+    const rows = await this.db.query<AttendanceRow>(
+      `SELECT ${this.selectColumns()} FROM attendances ${where} ORDER BY clock_in_at DESC, id ASC LIMIT ${pLimit} OFFSET ${pOffset}`,
+      [...params, query.limit, (query.page - 1) * query.limit],
+    );
+    return { items: rows.map(mapAttendanceRow), total, page: query.page, limit: query.limit };
+  }
+}

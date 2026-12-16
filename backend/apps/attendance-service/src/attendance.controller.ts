@@ -1,21 +1,59 @@
-import { Controller, Get, Inject } from '@nestjs/common';
-import { MessagePattern, Payload } from '@nestjs/microservices';
-import { ATTENDANCE_REPOSITORY, IAttendanceRepository } from '../../../libs/shared/src/database';
+import { Controller, Logger } from '@nestjs/common';
+import { MessagePattern, Payload, RpcException } from '@nestjs/microservices';
+import { AttendanceService } from './attendance.service';
+import { ATTENDANCE_PATTERNS, AttendanceListQuery, CreateAttendanceDto, DomainError } from '@shared/index';
 
-@Controller('attendances')
+function rpcError(err: unknown): never {
+  if (err instanceof DomainError) {
+    throw new RpcException({ statusCode: err.statusCode, message: err.message });
+  }
+  const e = err as Error;
+  throw new RpcException({ statusCode: 500, message: e?.message ?? 'Internal server error' });
+}
+
+@Controller()
 export class AttendanceController {
-  constructor(
-    @Inject(ATTENDANCE_REPOSITORY) private readonly attendanceRepo: IAttendanceRepository,
-  ) {}
+  private readonly logger = new Logger(AttendanceController.name);
 
-  @Get('health')
-  health() {
-    return { service: 'attendance-service', status: 'ok' };
+  constructor(private readonly service: AttendanceService) { }
+
+  @MessagePattern(ATTENDANCE_PATTERNS.CREATE)
+  async create(@Payload() dto: CreateAttendanceDto) {
+    try {
+      return await this.service.create(dto);
+    } catch (err) {
+      rpcError(err);
+    }
   }
 
-  // TODO: Clock-in, WFH photo upload, attendance list/monitoring
-  @MessagePattern({ cmd: 'attendance.ping' })
-  ping(@Payload() data: unknown) {
-    return { service: 'attendance-service', data };
+  @MessagePattern(ATTENDANCE_PATTERNS.MY_HISTORY)
+  async myHistory(
+    @Payload() payload: { employeeId: string; page?: number; limit?: number; from?: string; to?: string },
+  ) {
+    try {
+      const { employeeId, ...query } = payload;
+      return await this.service.myHistory(employeeId, query);
+    } catch (err) {
+      rpcError(err);
+    }
+  }
+
+  @MessagePattern(ATTENDANCE_PATTERNS.LIST_ALL)
+  async listAll(@Payload() payload: { filters: AttendanceListQuery; page?: number; limit?: number }) {
+    try {
+      const { filters, ...query } = payload;
+      return await this.service.listAll(filters ?? {}, query);
+    } catch (err) {
+      rpcError(err);
+    }
+  }
+
+  @MessagePattern(ATTENDANCE_PATTERNS.GET)
+  async get(@Payload() payload: { id: string }) {
+    try {
+      return await this.service.get(payload.id);
+    } catch (err) {
+      rpcError(err);
+    }
   }
 }

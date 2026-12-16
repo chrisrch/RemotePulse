@@ -1,5 +1,7 @@
-export const EMPLOYEE_REPOSITORY = Symbol('EMPLOYEE_REPOSITORY');
-export const ATTENDANCE_REPOSITORY = Symbol('ATTENDANCE_REPOSITORY');
-export const MYSQL_POOL = Symbol('MYSQL_POOL');
-export const PG_POOL = Symbol('PG_POOL');
+export const DB_CLIENT = Symbol('DB_CLIENT'); // 'mysql' | 'postgres' | 'mongodb'
+export const SQL_EXECUTOR = Symbol('SQL_EXECUTOR');
+export const MONGO_DB = Symbol('MONGO_DB');
 export const MONGO_CLIENT = Symbol('MONGO_CLIENT');
+
+export type DbClientType = 'mysql' | 'postgres' | 'mongodb';
+export const DB_CLIENT_TYPES: DbClientType[] = ['mysql', 'postgres', 'mongodb'];
