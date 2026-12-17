@@ -6,11 +6,12 @@
   "scripts": {
     "build": "nest build",
     "start:gateway": "nest start api-gateway --watch",
-    "start:auth": "nest start employee-service --watch",
+    "start:employee": "nest start employee-service --watch",
     "start:attendance": "nest start attendance-service --watch",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test:attendance": "ts-node -r tsconfig-paths/register scripts/attendance-smoke.ts",
-    "test:employee": "ts-node -r tsconfig-paths/register scripts/employee-smoke.ts"
+    "test:employee": "ts-node -r tsconfig-paths/register scripts/employee-smoke.ts",
+    "test:gateway": "ts-node -r tsconfig-paths/register scripts/gateway-smoke.ts"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.0",

@@ -11,7 +11,7 @@ import { DatabaseModule } from '@apps/database';
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: [join(__dirname, '../../../.env'), join(__dirname, '../../.env'), '.env'],
+      envFilePath: [join(process.cwd(), '../.env'), join(process.cwd(), '.env')],
     }),
     DatabaseModule.forRoot(),
   ],

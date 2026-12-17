@@ -12,7 +12,7 @@ import { IAttendanceRepository } from './repositories/attendance-repository.inte
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      envFilePath: [join(__dirname, '../../../.env'), join(__dirname, '../../.env'), '.env'],
+      envFilePath: [join(process.cwd(), '../.env'), join(process.cwd(), '.env')],
     }),
     DatabaseModule.forRoot(),
   ],

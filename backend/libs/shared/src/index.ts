@@ -1,9 +1,22 @@
+import { Role, ROLE_ADMIN_HRD, ROLE_EMPLOYEE } from './dto/user';
+
 export * from './database';
 export * from './domain/employee.entity';
 export * from './domain/attendance.entity';
 export * from './domain/error'
 export * from './dto/attendance'
 export * from './config/app-config.module';
+
+export interface JwtPayload {
+  sub: string;
+  email: string;
+  fullName: string;
+  role: Role;
+  iat?: number;
+  exp?: number;
+}
+
+export const ASSIGNABLE_ROLES: Role[] = [ROLE_EMPLOYEE, ROLE_ADMIN_HRD];
 
 export const AUTH_PATTERNS = {
   LOGIN: { cmd: 'auth.login' },
@@ -23,6 +36,11 @@ export const ATTENDANCE_PATTERNS = {
   MY_HISTORY: { cmd: 'attendance.myHistory' },
   LIST_ALL: { cmd: 'attendance.listAll' },
   GET: { cmd: 'attendance.get' },
+} as const;
+
+export const AUDIT_PATTERNS = {
+  RECORD_BATCH: { cmd: 'audit.recordBatch' },
+  LIST: { cmd: 'audit.list' },
 } as const;
 
 export interface ListQueryDto {
