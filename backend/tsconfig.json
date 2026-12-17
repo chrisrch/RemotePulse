@@ -16,7 +16,8 @@
     "strict": true,
     "strictPropertyInitialization": false,
     "paths": {
-      "@shared/*": ["libs/shared/src/*"]
+      "@apps/*": ["libs/shared/src/*"],
+      "@apps/shared": ["libs/shared/src"]
     }
   },
   "include": ["apps/**/*", "libs/**/*"]

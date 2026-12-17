@@ -18,9 +18,9 @@
     },
     "auth-employee-service": {
       "type": "application",
-      "root": "apps/auth-employee-service",
+      "root": "apps/employee-service",
       "entryFile": "main",
-      "sourceRoot": "apps/auth-employee-service/src"
+      "sourceRoot": "apps/employee-service/src"
     },
     "attendance-service": {
       "type": "application",
