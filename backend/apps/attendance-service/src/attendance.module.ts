@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ClientProxyFactory, Transport } from '@nestjs/microservices';
 import { join } from 'path';
-import { DatabaseModule } from '@shared/database';
+import { DatabaseModule } from '@apps/shared';
 import { AttendanceController } from './attendance.controller';
 import { AttendanceService, EMPLOYEE_CLIENT } from './attendance.service';
 import { attendanceRepositoryProvider } from './repositories/attendance-repository.factory';

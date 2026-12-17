@@ -1,7 +1,7 @@
 import { Controller, Logger } from '@nestjs/common';
 import { MessagePattern, Payload, RpcException } from '@nestjs/microservices';
 import { AttendanceService } from './attendance.service';
-import { ATTENDANCE_PATTERNS, AttendanceListQuery, CreateAttendanceDto, DomainError } from '@shared/index';
+import { ATTENDANCE_PATTERNS, AttendanceListQuery, CreateAttendanceDto, DomainError } from '@apps/shared';
 
 function rpcError(err: unknown): never {
   if (err instanceof DomainError) {

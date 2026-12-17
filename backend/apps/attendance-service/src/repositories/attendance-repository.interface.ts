@@ -1,6 +1,4 @@
-import { AttendanceInput, AttendanceListQuery, AttendanceRecord } from "@shared/dto/attendance";
-import { PageQuery, Paginated } from "@shared/index";
-
+import { AttendanceInput, AttendanceListQuery, AttendanceRecord, PageQuery, Paginated } from "@apps/shared";
 
 /** Persistence port for attendance records (append-only from the app's POV). */
 export abstract class IAttendanceRepository {

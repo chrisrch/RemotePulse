@@ -1,11 +1,10 @@
 import { Inject, Injectable, Logger, OnModuleInit, Optional } from "@nestjs/common";
-import { AttendanceDto, AttendanceListQuery, AttendanceRecord, CreateAttendanceDto } from "@shared/dto/attendance";
+import { AttendanceDto, AttendanceListQuery, AttendanceRecord, CreateAttendanceDto, BadRequestError, EMPLOYEE_PATTERNS, NotFoundError, Paginated, ValidationError } from "@apps/shared";
 import { ClientProxy } from "@nestjs/microservices";
-import { EmployeeLookupDto } from "@shared/dto/employee";
 import { firstValueFrom, timeout } from "rxjs";
-import { BadRequestError, EMPLOYEE_PATTERNS, NotFoundError, Paginated, ValidationError } from "@shared/index";
 import { randomUUID } from "crypto";
 import { IAttendanceRepository } from "./repositories/attendance-repository.interface";
+import { EmployeeLookupDto } from "@apps/dto/employee";
 
 export const EMPLOYEE_CLIENT = 'EMPLOYEE_CLIENT';
 const DATE_RX = /^\d{4}-\d{2}-\d{2}$/;

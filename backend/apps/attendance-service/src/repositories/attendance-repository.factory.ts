@@ -1,5 +1,5 @@
 import { Provider } from '@nestjs/common';
-import { DB_CLIENT, DbClientType, MONGO_DB, SQL_EXECUTOR, SqlExecutor } from '@shared/database';
+import { DB_CLIENT, DbClientType, MONGO_DB, SQL_EXECUTOR, SqlExecutor } from '@apps/shared';
 import { Db } from 'mongodb';
 import { IAttendanceRepository } from './attendance-repository.interface';
 import { MongoAttendanceRepository } from './mongo/mongo-attendance.repository';

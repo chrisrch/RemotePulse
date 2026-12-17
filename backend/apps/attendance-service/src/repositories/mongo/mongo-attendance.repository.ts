@@ -2,9 +2,9 @@ import { Inject, Injectable } from '@nestjs/common';
 
 import { Collection, Db, Filter, ObjectId, WithId } from 'mongodb';
 import { IAttendanceRepository } from '../attendance-repository.interface';
-import { MONGO_DB } from '@shared/database';
-import { AttendanceInput, AttendanceListQuery, AttendanceRecord } from '@shared/dto/attendance';
-import { PageQuery, Paginated } from '@shared/index';
+import { MONGO_DB } from '@apps/database';
+import { AttendanceInput, AttendanceListQuery, AttendanceRecord } from '@apps/dto/attendance';
+import { PageQuery, Paginated } from '@apps/shared';
 
 export interface AttendanceDoc {
   _id: ObjectId;

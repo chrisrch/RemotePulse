@@ -1,6 +1,6 @@
 import { IAttendanceRepository } from '../attendance-repository.interface';
-import { AttendanceInput, AttendanceListQuery, AttendanceRecord } from '@shared/dto/attendance';
-import { PageQuery, Paginated, SqlExecutor } from '@shared/index';
+import { AttendanceInput, AttendanceListQuery, AttendanceRecord } from '@apps/dto/attendance';
+import { PageQuery, Paginated, SqlExecutor } from '@apps/shared';
 
 export interface AttendanceRow {
   id: string;

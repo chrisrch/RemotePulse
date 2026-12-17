@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { SqlAttendanceRepository } from './sql-attendance.repository';
-import { SQL_EXECUTOR, SqlExecutor } from '@shared/database';
+import { SQL_EXECUTOR, SqlExecutor } from '@apps/database';
 
 @Injectable()
 export class PostgresAttendanceRepository extends SqlAttendanceRepository {

@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import { ClientProxy, ClientProxyFactory, Transport } from '@nestjs/microservices';
 import { firstValueFrom, timeout } from 'rxjs';
-import { ATTENDANCE_PATTERNS } from '@shared/index';
+import { ATTENDANCE_PATTERNS } from '@apps/shared';
 
 const EMPLOYEE_ID = process.env.TEST_EMPLOYEE_ID ?? '22222222-2222-4222-8222-222222222222';
 
