@@ -1,25 +1,24 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { homePathForRole, type Role } from '../types';
 
-interface ProtectedRouteProps {
+interface Props {
   children: ReactNode;
-  allowedRoles?: Array<'EMPLOYEE' | 'HRD_ADMIN'>;
+  roles?: Role[];
 }
 
-export default function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
+/** Route guard: redirects unauthenticated users to /login and enforces roles. */
+export function ProtectedRoute({ children, roles }: Props) {
+  const { user, isAuthenticated } = useAuth();
   const location = useLocation();
-  const token = localStorage.getItem('access_token');
 
-  if (!token) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+  if (!isAuthenticated || !user) {
+    return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
-
-  if (allowedRoles?.length) {
-    const role = localStorage.getItem('user_role');
-    if (!role || !allowedRoles.includes(role as 'EMPLOYEE' | 'HRD_ADMIN')) {
-      return <Navigate to="/" replace />;
-    }
+  if (roles && !roles.includes(user.role)) {
+    // Logged in but wrong role -> send to their own home
+    return <Navigate to={homePathForRole(user.role)} replace />;
   }
-
   return <>{children}</>;
 }
