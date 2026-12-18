@@ -1,5 +1,5 @@
 import { IAttendanceRepository } from '../attendance-repository.interface';
-import { AttendanceInput, AttendanceListQuery, AttendanceRecord } from '@apps/dto/attendance';
+import { AttendanceInput, AttendanceListQuery, AttendanceRecord, AttendanceUpdateInput } from '@apps/dto/attendance';
 import { PageQuery, Paginated, SqlExecutor } from '@apps/shared';
 
 export interface AttendanceRow {
@@ -7,6 +7,7 @@ export interface AttendanceRow {
   employee_id: string;
   date: string | Date;
   clock_in_at: Date | string;
+  updated_at: Date | string;
   photo_path: string;
   note: string | null;
   created_at: Date | string;
@@ -19,6 +20,7 @@ export function mapAttendanceRow(row: AttendanceRow): AttendanceRecord {
     employeeId: String(row.employee_id),
     date: dateValue,
     clockInAt: row.clock_in_at instanceof Date ? row.clock_in_at : new Date(row.clock_in_at),
+    updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at ?? row.created_at),
     photoPath: row.photo_path,
     note: row.note,
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
@@ -39,7 +41,7 @@ export abstract class SqlAttendanceRepository implements IAttendanceRepository {
   protected abstract dateColumnSelect(): string;
 
   private selectColumns(): string {
-    return `id, employee_id, ${this.dateColumnSelect()} AS date, clock_in_at, photo_path, note, created_at`;
+    return `id, employee_id, ${this.dateColumnSelect()} AS date, clock_in_at, updated_at, photo_path, note, created_at`;
   }
 
   private buildFilters(filters: AttendanceListQuery, startIndex: number): { where: string; params: unknown[] } {
@@ -70,9 +72,9 @@ export abstract class SqlAttendanceRepository implements IAttendanceRepository {
 
   async create(input: AttendanceInput): Promise<AttendanceRecord> {
     await this.db.execute(
-      `INSERT INTO attendances (id, employee_id, date, clock_in_at, photo_path, note, created_at)
-       VALUES (${this.placeholders(7)})`,
-      [input.id, input.employeeId, input.date, input.clockInAt, input.photoPath, input.note, input.createdAt],
+      `INSERT INTO attendances (id, employee_id, date, clock_in_at, updated_at, photo_path, note, created_at)
+       VALUES (${this.placeholders(8)})`,
+      [input.id, input.employeeId, input.date, input.clockInAt, input.updatedAt, input.photoPath, input.note, input.createdAt],
     );
     return { ...input };
   }
@@ -83,6 +85,41 @@ export abstract class SqlAttendanceRepository implements IAttendanceRepository {
       [id],
     );
     return rows[0] ? mapAttendanceRow(rows[0]) : null;
+  }
+
+  async findByEmployeeAndDate(employeeId: string, date: string): Promise<AttendanceRecord | null> {
+    const rows = await this.db.query<AttendanceRow>(
+      `SELECT ${this.selectColumns()} FROM attendances
+       WHERE employee_id = ${this.placeholders(1)} AND date = ${this.placeholders(1, 2)}
+       LIMIT 1`,
+      [employeeId, date],
+    );
+    return rows[0] ? mapAttendanceRow(rows[0]) : null;
+  }
+
+  async update(id: string, patch: AttendanceUpdateInput): Promise<AttendanceRecord | null> {
+    const existing = await this.findById(id);
+    if (!existing) return null;
+
+    const sets: string[] = [];
+    const params: unknown[] = [];
+    if (patch.note !== undefined) {
+      params.push(patch.note);
+      sets.push(`note = ${this.placeholders(1, params.length)}`);
+    }
+    if (patch.photoPath !== undefined) {
+      params.push(patch.photoPath);
+      sets.push(`photo_path = ${this.placeholders(1, params.length)}`);
+    }
+    params.push(patch.updatedAt);
+    sets.push(`updated_at = ${this.placeholders(1, params.length)}`);
+
+    params.push(id);
+    await this.db.execute(
+      `UPDATE attendances SET ${sets.join(', ')} WHERE id = ${this.placeholders(1, params.length)}`,
+      params,
+    );
+    return this.findById(id);
   }
 
   async listByEmployee(employeeId: string, query: PageQuery): Promise<Paginated<AttendanceRecord>> {

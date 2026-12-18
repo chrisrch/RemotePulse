@@ -6,7 +6,7 @@ export interface Employee {
   email: string;
   passwordHash: string;
   fullName: string;
-  role: 'EMPLOYEE' | 'HRD_ADMIN';
+  role: Role;
   isActive: boolean;
   createdAt: Date;
   updatedAt: Date;

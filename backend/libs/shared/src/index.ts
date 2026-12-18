@@ -1,4 +1,4 @@
-import { Role, ROLE_ADMIN_HRD, ROLE_EMPLOYEE } from './dto/user';
+import { Role, ROLE_ADMIN_HRD, ROLE_EMPLOYEE, ROLE_SUPERVISOR } from './dto/user';
 
 export * from './database';
 export * from './domain/employee.entity';
@@ -16,7 +16,7 @@ export interface JwtPayload {
   exp?: number;
 }
 
-export const ASSIGNABLE_ROLES: Role[] = [ROLE_EMPLOYEE, ROLE_ADMIN_HRD];
+export const ASSIGNABLE_ROLES: Role[] = [ROLE_EMPLOYEE, ROLE_ADMIN_HRD, ROLE_SUPERVISOR];
 
 export const AUTH_PATTERNS = {
   LOGIN: { cmd: 'auth.login' },
@@ -33,6 +33,7 @@ export const EMPLOYEE_PATTERNS = {
 
 export const ATTENDANCE_PATTERNS = {
   CREATE: { cmd: 'attendance.create' },
+  UPDATE: { cmd: 'attendance.update' },
   MY_HISTORY: { cmd: 'attendance.myHistory' },
   LIST_ALL: { cmd: 'attendance.listAll' },
   GET: { cmd: 'attendance.get' },

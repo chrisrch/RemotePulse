@@ -3,7 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { Collection, Db, Filter, ObjectId, WithId } from 'mongodb';
 import { IAttendanceRepository } from '../attendance-repository.interface';
 import { MONGO_DB } from '@apps/database';
-import { AttendanceInput, AttendanceListQuery, AttendanceRecord } from '@apps/dto/attendance';
+import { AttendanceInput, AttendanceListQuery, AttendanceRecord, AttendanceUpdateInput } from '@apps/dto/attendance';
 import { PageQuery, Paginated } from '@apps/shared';
 
 export interface AttendanceDoc {
@@ -11,6 +11,7 @@ export interface AttendanceDoc {
   employeeId: string;
   date: string; // YYYY-MM-DD (strings compare lexicographically -> range queries work)
   clockInAt: Date;
+  updatedAt: Date;
   photoPath: string;
   note: string | null;
   createdAt: Date;
@@ -22,6 +23,7 @@ function toRecord(doc: WithId<AttendanceDoc>): AttendanceRecord {
     employeeId: doc.employeeId,
     date: doc.date,
     clockInAt: doc.clockInAt,
+    updatedAt: doc.updatedAt ?? doc.createdAt,
     photoPath: doc.photoPath,
     note: doc.note ?? null,
     createdAt: doc.createdAt,
@@ -43,6 +45,7 @@ export class MongoAttendanceRepository implements IAttendanceRepository {
       employeeId: input.employeeId,
       date: input.date,
       clockInAt: input.clockInAt,
+      updatedAt: input.updatedAt,
       photoPath: input.photoPath,
       note: input.note,
       createdAt: input.createdAt,
@@ -54,6 +57,25 @@ export class MongoAttendanceRepository implements IAttendanceRepository {
   async findById(id: string): Promise<AttendanceRecord | null> {
     if (!ObjectId.isValid(id)) return null;
     const doc = await this.collection.findOne({ _id: new ObjectId(id) });
+    return doc ? toRecord(doc) : null;
+  }
+
+  async findByEmployeeAndDate(employeeId: string, date: string): Promise<AttendanceRecord | null> {
+    const doc = await this.collection.findOne({ employeeId, date });
+    return doc ? toRecord(doc) : null;
+  }
+
+  async update(id: string, patch: AttendanceUpdateInput): Promise<AttendanceRecord | null> {
+    if (!ObjectId.isValid(id)) return null;
+    const set: Partial<AttendanceDoc> = { updatedAt: patch.updatedAt };
+    if (patch.note !== undefined) set.note = patch.note;
+    if (patch.photoPath !== undefined) set.photoPath = patch.photoPath;
+
+    const doc = await this.collection.findOneAndUpdate(
+      { _id: new ObjectId(id) },
+      { $set: set },
+      { returnDocument: 'after' },
+    );
     return doc ? toRecord(doc) : null;
   }
 

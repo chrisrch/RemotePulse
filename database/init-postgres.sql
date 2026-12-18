@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS employees (
   password_hash VARCHAR(255) NOT NULL,
   full_name VARCHAR(191) NOT NULL,
   role VARCHAR(20) NOT NULL DEFAULT 'EMPLOYEE'
-    CHECK (role IN ('EMPLOYEE', 'ADMIN_HRD')),
+    CHECK (role IN ('EMPLOYEE', 'ADMIN_HRD', 'SUPERVISOR')),
   job_title VARCHAR(120) NULL,
   department VARCHAR(120) NULL,
   active BOOLEAN NOT NULL DEFAULT TRUE,
@@ -26,13 +26,23 @@ CREATE TABLE IF NOT EXISTS attendances (
   clock_in_at TIMESTAMPTZ NOT NULL,
   photo_path VARCHAR(255) NOT NULL,
   note VARCHAR(500) NULL,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT uq_attendances_employee_date UNIQUE (employee_id, date)
 );
 
 CREATE INDEX IF NOT EXISTS idx_attendances_employee_clock ON attendances (employee_id, clock_in_at DESC);
 CREATE INDEX IF NOT EXISTS idx_attendances_clock ON attendances (clock_in_at DESC);
 
--- Optional seed users (password hashes are bcrypt; replace with real values if needed)
--- INSERT INTO employees (id, email, password_hash, full_name, role, job_title, department, active)
--- VALUES ('11111111-1111-4111-8111-111111111111', 'hrd@absensi.test', '<bcrypt-hash>', 'Siti HRD Admin', 'ADMIN_HRD', 'HR Manager', 'HRD', TRUE),
---        ('22222222-2222-4222-8222-222222222222', 'budi@absensi.test', '<bcrypt-hash>', 'Budi Karyawan', 'EMPLOYEE', 'Software Engineer', 'Engineering', TRUE);
+-- Seed users (password: password123)
+INSERT INTO employees (id, email, password_hash, full_name, role, job_title, department, active)
+VALUES
+  ('11111111-1111-4111-8111-111111111111', 'hrd@absensi.test',
+   '$2b$10$Evk4mmxQl0qxpQ/IZqiCseafaRdw68FuXsW9aQlcEhB3QMwDWiKnO',
+   'Siti HRD Admin', 'ADMIN_HRD', 'HR Manager', 'HRD', TRUE),
+  ('22222222-2222-4222-8222-222222222222', 'budi@absensi.test',
+   '$2b$10$Evk4mmxQl0qxpQ/IZqiCseafaRdw68FuXsW9aQlcEhB3QMwDWiKnO',
+   'Budi Karyawan', 'EMPLOYEE', 'Software Engineer', 'Engineering', TRUE),
+  ('11119991-1111-4111-8111-111111111111', 'supervisor@absensi.test',
+   '$2b$10$Evk4mmxQl0qxpQ/IZqiCseafaRdw68FuXsW9aQlcEhB3QMwDWiKnO',
+   'Joni Supervisor', 'SUPERVISOR', 'Supervisor', 'Supervisor', TRUE);

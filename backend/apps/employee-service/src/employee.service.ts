@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { IEmployeeRepository } from "./repositories/employee-repository.interface";
-import { AuthUserDto, ROLE_ADMIN_HRD } from "@apps/dto/user";
+import { ALL_ROLES, AuthUserDto, Role, ROLE_ADMIN_HRD, ROLE_SUPERVISOR } from "@apps/dto/user";
 import { ConflictError, EmployeePatch, EmployeeRecord, ForbiddenError, ListQueryDto, NotFoundError, Paginated, UnauthorizedError, ValidationError } from "@apps/shared";
 import { compare, hash } from "bcrypt";
 import { CreateEmployeeDto, EmployeeDto, UpdateEmployeeDto } from "@apps/dto/employee";
@@ -48,7 +48,12 @@ export class EmployeeService {
     return toEmployeeDto(record);
   }
 
-  async create(dto: CreateEmployeeDto): Promise<EmployeeDto> {
+  async create(dto: CreateEmployeeDto, actorRole?: Role): Promise<EmployeeDto> {
+    if (!ALL_ROLES.includes(dto.role))
+      throw new ValidationError('Invalid role');
+    if (dto.role === ROLE_SUPERVISOR && actorRole !== ROLE_SUPERVISOR)
+      throw new ForbiddenError('Only a supervisor can create a SUPERVISOR account');
+
     const email = dto.email.trim().toLowerCase();
     if (!EMAIL_RX.test(email))
       throw new ValidationError('Invalid email format');
@@ -78,15 +83,23 @@ export class EmployeeService {
     return toEmployeeDto(created);
   }
 
-  async update(id: string, dto: UpdateEmployeeDto): Promise<EmployeeDto> {
+  async update(id: string, dto: UpdateEmployeeDto, actorRole?: Role): Promise<EmployeeDto> {
     const existing = await this.repo.findById(id);
     if (!existing)
       throw new NotFoundError('Employee not found');
 
-    if (existing.role === ROLE_ADMIN_HRD && dto.role && dto.role !== ROLE_ADMIN_HRD) {
+    if (dto.role !== undefined && !ALL_ROLES.includes(dto.role))
+      throw new ValidationError('Invalid role');
+
+    if (existing.role === ROLE_SUPERVISOR && actorRole !== ROLE_SUPERVISOR)
+      throw new ForbiddenError('Cannot modify a SUPERVISOR account');
+    if (dto.role === ROLE_SUPERVISOR && actorRole !== ROLE_SUPERVISOR)
+      throw new ForbiddenError('Only a supervisor can assign the SUPERVISOR role');
+
+    if (actorRole !== ROLE_SUPERVISOR && existing.role === ROLE_ADMIN_HRD && dto.role && dto.role !== ROLE_ADMIN_HRD) {
       throw new ForbiddenError('Cannot demote an ADMIN_HRD account');
     }
-    if (existing.role === ROLE_ADMIN_HRD && dto.active === false) {
+    if (actorRole !== ROLE_SUPERVISOR && existing.role === ROLE_ADMIN_HRD && dto.active === false) {
       throw new ForbiddenError('Cannot deactivate an ADMIN_HRD account');
     }
 
@@ -127,10 +140,13 @@ export class EmployeeService {
     return toEmployeeDto(updated);
   }
 
-  async delete(id: string): Promise<{ deleted: true }> {
+  async delete(id: string, actorRole?: Role): Promise<{ deleted: true }> {
     const existing: EmployeeRecord | null = await this.repo.findById(id);
     if (!existing) throw new NotFoundError('Employee not found');
-    if (existing.role === ROLE_ADMIN_HRD) throw new ForbiddenError('Cannot delete an ADMIN_HRD account');
+    if (existing.role === ROLE_SUPERVISOR && actorRole !== ROLE_SUPERVISOR)
+      throw new ForbiddenError('Cannot delete a SUPERVISOR account');
+    if (existing.role === ROLE_ADMIN_HRD && actorRole !== ROLE_SUPERVISOR)
+      throw new ForbiddenError('Cannot delete an ADMIN_HRD account');
     await this.repo.delete(id);
     return { deleted: true };
   }

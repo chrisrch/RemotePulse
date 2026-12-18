@@ -1,10 +1,11 @@
 import { CreateEmployeeDto, EmployeeDto, UpdateEmployeeDto } from "@apps/dto/employee";
-import { Role, ROLE_ADMIN_HRD } from "@apps/dto/user";
-import { ASSIGNABLE_ROLES, EMPLOYEE_PATTERNS, ListQueryDto, Paginated } from "@apps/shared";
+import { Role, ROLE_ADMIN_HRD, ROLE_SUPERVISOR } from "@apps/dto/user";
+import { ASSIGNABLE_ROLES, EMPLOYEE_PATTERNS, JwtPayload, ListQueryDto, Paginated } from "@apps/shared";
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post, Query } from "@nestjs/common";
 import { Type } from "class-transformer";
 import { IsBoolean, IsEmail, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from "class-validator";
 import { Roles } from "../auth/decorators";
+import { CurrentUser } from "../auth/current-user.decorator";
 import { EMPLOYEE_CLIENT } from "../clients/clients.tokens";
 import { ClientProxy } from "@nestjs/microservices";
 import { callRpc } from "../common/rpc";
@@ -98,7 +99,7 @@ export class UpdateEmployeeBody implements UpdateEmployeeDto {
 }
 
 @Controller('employees')
-@Roles(ROLE_ADMIN_HRD)
+@Roles(ROLE_ADMIN_HRD, ROLE_SUPERVISOR)
 export class EmployeesController {
   constructor(@Inject(EMPLOYEE_CLIENT) private readonly employees: ClientProxy) { }
 
@@ -118,17 +119,21 @@ export class EmployeesController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() body: CreateEmployeeBody): Promise<EmployeeDto> {
-    return callRpc(this.employees, EMPLOYEE_PATTERNS.CREATE, body);
+  create(@CurrentUser() user: JwtPayload, @Body() body: CreateEmployeeBody): Promise<EmployeeDto> {
+    return callRpc(this.employees, EMPLOYEE_PATTERNS.CREATE, { ...body, actorRole: user.role });
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() body: UpdateEmployeeBody): Promise<EmployeeDto> {
-    return callRpc(this.employees, EMPLOYEE_PATTERNS.UPDATE, { id, dto: body });
+  update(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: UpdateEmployeeBody,
+  ): Promise<EmployeeDto> {
+    return callRpc(this.employees, EMPLOYEE_PATTERNS.UPDATE, { id, dto: body, actorRole: user.role });
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string): Promise<{ deleted: true }> {
-    return callRpc(this.employees, EMPLOYEE_PATTERNS.DELETE, { id });
+  remove(@CurrentUser() user: JwtPayload, @Param('id') id: string): Promise<{ deleted: true }> {
+    return callRpc(this.employees, EMPLOYEE_PATTERNS.DELETE, { id, actorRole: user.role });
   }
 }

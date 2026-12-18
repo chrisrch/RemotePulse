@@ -6,4 +6,4 @@ targetDb.createCollection("employees");
 targetDb.employees.createIndex({ email: 1 }, { unique: true });
 
 targetDb.createCollection("attendances");
-targetDb.attendances.createIndex({ employee_id: 1, attendance_date: 1 }, { unique: true });
+targetDb.attendances.createIndex({ employeeId: 1, date: 1 }, { unique: true });

@@ -1,7 +1,7 @@
 import { AttendanceDto } from "@apps/dto/attendance";
 import { EmployeeDto } from "@apps/dto/employee";
 import { ATTENDANCE_PATTERNS, EMPLOYEE_PATTERNS, JwtPayload, Paginated } from "@apps/shared";
-import { BadRequestException, Body, Controller, Get, Inject, Param, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { BadRequestException, Body, Controller, Get, Inject, Param, Patch, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { ClientProxy } from "@nestjs/microservices";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Type } from "class-transformer";
@@ -11,7 +11,7 @@ import { randomUUID } from "crypto";
 import { existsSync, mkdirSync } from "fs";
 import { join } from "path";
 import { Public, Roles } from "../auth/decorators";
-import { ROLE_ADMIN_HRD, ROLE_EMPLOYEE } from "@apps/dto/user";
+import { ROLE_ADMIN_HRD, ROLE_EMPLOYEE, ROLE_SUPERVISOR } from "@apps/dto/user";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { ATTENDANCE_CLIENT, EMPLOYEE_CLIENT } from "../clients/clients.tokens";
 import { callRpc } from "../common/rpc";
@@ -35,7 +35,37 @@ function ensureUploadDir() {
   if (!existsSync(UPLOAD_DIR)) mkdirSync(UPLOAD_DIR, { recursive: true });
 }
 
+function photoUploadInterceptor() {
+  return FileInterceptor('photo', {
+    storage: diskStorage({
+      destination: (_req, _file, cb) => {
+        ensureUploadDir();
+        cb(null, UPLOAD_DIR);
+      },
+      filename: (_req, file, cb) => {
+        const ext = ALLOWED_MIME[file.mimetype] ?? '.jpg';
+        cb(null, `${Date.now()}-${randomUUID()}${ext}`);
+      },
+    }),
+    limits: { fileSize: MAX_PHOTO_BYTES, files: 1 },
+    fileFilter: (_req, file, cb) => {
+      if (!ALLOWED_MIME[file.mimetype]) {
+        cb(new BadRequestException('Only JPEG, PNG or WEBP images are allowed'), false);
+        return;
+      }
+      cb(null, true);
+    },
+  });
+}
+
 export class CreateAttendanceBody {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  note?: string;
+}
+
+export class UpdateAttendanceBody {
   @IsOptional()
   @IsString()
   @MaxLength(500)
@@ -88,28 +118,7 @@ export class AttendanceController {
    */
   @Post()
   @Roles(ROLE_EMPLOYEE)
-  @UseInterceptors(
-    FileInterceptor('photo', {
-      storage: diskStorage({
-        destination: (_req, _file, cb) => {
-          ensureUploadDir();
-          cb(null, UPLOAD_DIR);
-        },
-        filename: (_req, file, cb) => {
-          const ext = ALLOWED_MIME[file.mimetype] ?? '.jpg';
-          cb(null, `${Date.now()}-${randomUUID()}${ext}`);
-        },
-      }),
-      limits: { fileSize: MAX_PHOTO_BYTES, files: 1 },
-      fileFilter: (_req, file, cb) => {
-        if (!ALLOWED_MIME[file.mimetype]) {
-          cb(new BadRequestException('Only JPEG, PNG or WEBP images are allowed'), false);
-          return;
-        }
-        cb(null, true);
-      },
-    }),
-  )
+  @UseInterceptors(photoUploadInterceptor())
   async create(
     @CurrentUser() user: JwtPayload,
     @Body() body: CreateAttendanceBody,
@@ -121,6 +130,30 @@ export class AttendanceController {
       employeeId: user.sub,
       note: body.note,
       photoPath,
+    });
+  }
+
+  /**
+   * EMPLOYEE: update own attendance note/photo. Multipart: optional field "photo",
+   * optional text field "note". Original clockInAt is unchanged; updatedAt changes.
+   */
+  @Patch(':id')
+  @Roles(ROLE_EMPLOYEE)
+  @UseInterceptors(photoUploadInterceptor())
+  async update(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: UpdateAttendanceBody,
+    @UploadedFile() file?: Express.Multer.File,
+  ): Promise<AttendanceDto> {
+    if (body.note === undefined && !file) {
+      throw new BadRequestException('Provide note or photo to update');
+    }
+    return callRpc<AttendanceDto>(this.attendance, ATTENDANCE_PATTERNS.UPDATE, {
+      id,
+      employeeId: user.sub,
+      note: body.note,
+      photoPath: file ? `/uploads/${file.filename}` : undefined,
     });
   }
 
@@ -142,7 +175,7 @@ export class AttendanceController {
 
   /** HRD ADMIN: view-only monitoring of all attendance records. */
   @Get()
-  @Roles(ROLE_ADMIN_HRD)
+  @Roles(ROLE_ADMIN_HRD, ROLE_SUPERVISOR)
   async list(@Query() query: ListAttendanceQuery): Promise<Paginated<AttendanceDto>> {
     const filters: { employeeId?: string; employeeIds?: string[]; from?: string; to?: string } = {
       employeeId: query.employeeId,
@@ -171,7 +204,7 @@ export class AttendanceController {
   }
 
   @Get(':id')
-  @Roles(ROLE_ADMIN_HRD)
+  @Roles(ROLE_ADMIN_HRD, ROLE_SUPERVISOR)
   get(@Param('id') id: string): Promise<AttendanceDto> {
     return callRpc<AttendanceDto>(this.attendance, ATTENDANCE_PATTERNS.GET, { id });
   }

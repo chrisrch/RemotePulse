@@ -2,7 +2,7 @@ import { Controller, Get, Logger } from '@nestjs/common';
 import { MessagePattern, Payload, RpcException } from '@nestjs/microservices';
 import { AUTH_PATTERNS, DomainError, EMPLOYEE_PATTERNS, ListQueryDto } from '@apps/shared';
 import { EmployeeService } from './employee.service';
-import { LoginDto } from '@apps/dto/user';
+import { LoginDto, Role } from '@apps/dto/user';
 import { CreateEmployeeDto, UpdateEmployeeDto } from '@apps/dto/employee';
 
 function rpcError(err: unknown): never {
@@ -57,27 +57,28 @@ export class EmployeeController {
   }
 
   @MessagePattern(EMPLOYEE_PATTERNS.CREATE)
-  async create(@Payload() dto: CreateEmployeeDto) {
+  async create(@Payload() payload: CreateEmployeeDto & { actorRole?: Role }) {
     try {
-      return await this.service.create(dto);
+      const { actorRole, ...dto } = payload;
+      return await this.service.create(dto, actorRole);
     } catch (err) {
       rpcError(err);
     }
   }
 
   @MessagePattern(EMPLOYEE_PATTERNS.UPDATE)
-  async update(@Payload() payload: { id: string; dto: UpdateEmployeeDto }) {
+  async update(@Payload() payload: { id: string; dto: UpdateEmployeeDto; actorRole?: Role }) {
     try {
-      return await this.service.update(payload.id, payload.dto);
+      return await this.service.update(payload.id, payload.dto, payload.actorRole);
     } catch (err) {
       rpcError(err);
     }
   }
 
   @MessagePattern(EMPLOYEE_PATTERNS.DELETE)
-  async remove(@Payload() payload: { id: string }) {
+  async remove(@Payload() payload: { id: string; actorRole?: Role }) {
     try {
-      return await this.service.delete(payload.id);
+      return await this.service.delete(payload.id, payload.actorRole);
     } catch (err) {
       rpcError(err);
     }
