@@ -1,11 +1,19 @@
 import { AttendanceDto } from "@apps/dto/attendance";
 import { EmployeeDto } from "@apps/dto/employee";
-import { ATTENDANCE_PATTERNS, EMPLOYEE_PATTERNS, JwtPayload, Paginated } from "@apps/shared";
-import { BadRequestException, Body, Controller, Get, Inject, Param, Patch, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import {
+  ATTENDANCE_PATTERNS,
+  ATTENDANCE_STATUSES,
+  AttendanceStatus,
+  EMPLOYEE_PATTERNS,
+  JwtPayload,
+  Paginated,
+  REVIEWABLE_ATTENDANCE_STATUSES,
+} from "@apps/shared";
+import { BadRequestException, Body, Controller, Get, HttpCode, HttpStatus, Inject, Param, Patch, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { ClientProxy } from "@nestjs/microservices";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Type } from "class-transformer";
-import { IsInt, IsOptional, IsString, IsUUID, Matches, Max, MaxLength, Min } from "class-validator";
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from "class-validator";
 import { Request, Response } from 'express';
 import { randomUUID } from "crypto";
 import { existsSync, mkdirSync } from "fs";
@@ -16,9 +24,44 @@ import { CurrentUser } from "../auth/current-user.decorator";
 import { ATTENDANCE_CLIENT, EMPLOYEE_CLIENT } from "../clients/clients.tokens";
 import { callRpc } from "../common/rpc";
 import { diskStorage } from 'multer';
+import { Audit } from "../common/audit.decorator";
+import { ensureThumbnail, processProofPhoto, thumbFileName } from "./photo.util";
 
-const UPLOAD_DIR = join(process.cwd(), 'uploads');
 const MAX_PHOTO_BYTES = 5 * 1024 * 1024; // 5MB
+const UPLOAD_DIR = resolveUploadDir();
+
+/**
+ * Uploads may have been written relative to the repo root or backend/ depending
+ * on where the gateway process was started from. Resolve a single canonical
+ * directory and search fallbacks when serving older files.
+ */
+function uploadDirCandidates(): string[] {
+  const candidates = [
+    process.env.UPLOAD_DIR ? join(process.cwd(), process.env.UPLOAD_DIR) : null,
+    join(process.cwd(), 'uploads'),
+    join(process.cwd(), 'backend', 'uploads'),
+    join(process.cwd(), '..', 'uploads'),
+    join(process.cwd(), '..', 'backend', 'uploads'),
+  ].filter((v): v is string => Boolean(v));
+  return [...new Set(candidates)];
+}
+
+function resolveUploadDir(): string {
+  const candidates = uploadDirCandidates();
+  const existingWithFiles = candidates.find((dir) => {
+    if (!existsSync(dir)) return false;
+    return true;
+  });
+  return existingWithFiles ?? candidates[0];
+}
+
+function resolveStoredFile(filename: string): string | null {
+  for (const dir of uploadDirCandidates()) {
+    const filePath = join(dir, filename);
+    if (existsSync(filePath)) return filePath;
+  }
+  return null;
+}
 const ALLOWED_MIME: Record<string, string> = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
@@ -72,6 +115,18 @@ export class UpdateAttendanceBody {
   note?: string;
 }
 
+export class ReviewAttendanceBody {
+  @IsIn(REVIEWABLE_ATTENDANCE_STATUSES, {
+    message: `status must be one of: ${REVIEWABLE_ATTENDANCE_STATUSES.join(', ')}`,
+  })
+  status!: AttendanceStatus;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reviewNote?: string | null;
+}
+
 export class MyHistoryQuery {
   @IsOptional()
   @Type(() => Number)
@@ -97,13 +152,20 @@ export class MyHistoryQuery {
 
 export class ListAttendanceQuery extends MyHistoryQuery {
   @IsOptional()
-  @IsUUID('all', { message: 'employeeId must be a valid id' })
+  // Accepts a SQL UUID or a Mongo ObjectId so the query works on every backend.
+  @Matches(/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|[0-9a-f]{24})$/i, {
+    message: 'employeeId must be a valid id',
+  })
   employeeId?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(100)
   search?: string;
+
+  @IsOptional()
+  @IsIn(ATTENDANCE_STATUSES, { message: `status must be one of: ${ATTENDANCE_STATUSES.join(', ')}` })
+  status?: AttendanceStatus;
 }
 
 @Controller('attendance')
@@ -118,6 +180,7 @@ export class AttendanceController {
    */
   @Post()
   @Roles(ROLE_EMPLOYEE)
+  @Audit('attendance.clockIn', { targetFromResult: 'id' })
   @UseInterceptors(photoUploadInterceptor())
   async create(
     @CurrentUser() user: JwtPayload,
@@ -125,7 +188,8 @@ export class AttendanceController {
     @UploadedFile() file?: Express.Multer.File,
   ): Promise<AttendanceDto> {
     if (!file) throw new BadRequestException('Proof-of-work photo is required (field name: "photo")');
-    const photoPath = `/uploads/${file.filename}`;
+    const processed = await processProofPhoto(UPLOAD_DIR, file.filename);
+    const photoPath = `/uploads/${processed.filename}`;
     return callRpc<AttendanceDto>(this.attendance, ATTENDANCE_PATTERNS.CREATE, {
       employeeId: user.sub,
       note: body.note,
@@ -139,6 +203,7 @@ export class AttendanceController {
    */
   @Patch(':id')
   @Roles(ROLE_EMPLOYEE)
+  @Audit('attendance.update', { targetFromResult: 'id' })
   @UseInterceptors(photoUploadInterceptor())
   async update(
     @CurrentUser() user: JwtPayload,
@@ -149,11 +214,12 @@ export class AttendanceController {
     if (body.note === undefined && !file) {
       throw new BadRequestException('Provide note or photo to update');
     }
+    const processed = file ? await processProofPhoto(UPLOAD_DIR, file.filename) : null;
     return callRpc<AttendanceDto>(this.attendance, ATTENDANCE_PATTERNS.UPDATE, {
       id,
       employeeId: user.sub,
       note: body.note,
-      photoPath: file ? `/uploads/${file.filename}` : undefined,
+      photoPath: processed ? `/uploads/${processed.filename}` : undefined,
     });
   }
 
@@ -177,10 +243,11 @@ export class AttendanceController {
   @Get()
   @Roles(ROLE_ADMIN_HRD, ROLE_SUPERVISOR)
   async list(@Query() query: ListAttendanceQuery): Promise<Paginated<AttendanceDto>> {
-    const filters: { employeeId?: string; employeeIds?: string[]; from?: string; to?: string } = {
+    const filters: { employeeId?: string; employeeIds?: string[]; from?: string; to?: string; status?: AttendanceStatus } = {
       employeeId: query.employeeId,
       from: query.from,
       to: query.to,
+      status: query.status,
     };
 
     if (query.search?.trim()) {
@@ -203,6 +270,24 @@ export class AttendanceController {
     });
   }
 
+  /** HRD ADMIN: approve or reject an attendance proof. */
+  @Post(':id/review')
+  @HttpCode(HttpStatus.OK)
+  @Roles(ROLE_ADMIN_HRD)
+  @Audit('attendance.review', { targetFromResult: 'id' })
+  review(
+    @CurrentUser() user: JwtPayload,
+    @Param('id') id: string,
+    @Body() body: ReviewAttendanceBody,
+  ): Promise<AttendanceDto> {
+    return callRpc<AttendanceDto>(this.attendance, ATTENDANCE_PATTERNS.REVIEW, {
+      id,
+      status: body.status,
+      reviewNote: body.reviewNote,
+      reviewerId: user.sub,
+    });
+  }
+
   @Get(':id')
   @Roles(ROLE_ADMIN_HRD, ROLE_SUPERVISOR)
   get(@Param('id') id: string): Promise<AttendanceDto> {
@@ -214,8 +299,9 @@ export class AttendanceController {
 @Controller('uploads')
 export class FilesController {
   @Get(':filename')
-  serve(
+  async serve(
     @Param('filename') filename: string,
+    @Query('size') size: string | undefined,
     @Res() res: Response,
     _req?: Request,
   ) {
@@ -224,16 +310,33 @@ export class FilesController {
       res.status(400).json({ statusCode: 400, message: 'Invalid filename' });
       return;
     }
-    const filePath = join(UPLOAD_DIR, filename);
-    if (!existsSync(filePath)) {
+
+    const storedPath = resolveStoredFile(filename);
+    if (!storedPath) {
       res.status(404).json({ statusCode: 404, message: 'File not found' });
       return;
     }
-    res.sendFile(filePath, {
+    const originalDir = join(storedPath, '..');
+
+    if (size === 'thumb' && !filename.includes('-thumb')) {
+      const thumbPath = await ensureThumbnail(originalDir, filename);
+      if (thumbPath) {
+        res.sendFile(thumbPath, {
+          headers: {
+            'Content-Type': 'image/jpeg',
+            'X-Content-Type-Options': 'nosniff',
+            'Cache-Control': 'private, max-age=86400, immutable',
+          },
+        });
+        return;
+      }
+    }
+
+    res.sendFile(storedPath, {
       headers: {
         'Content-Type': MIME_BY_EXT[filename.slice(filename.lastIndexOf('.')).toLowerCase()] ?? 'application/octet-stream',
         'X-Content-Type-Options': 'nosniff',
-        'Cache-Control': 'private, max-age=300',
+        'Cache-Control': 'private, max-age=86400, immutable',
       },
     });
   }

@@ -6,6 +6,35 @@ interface Props {
   path: string | null | undefined;
   alt?: string;
   className?: string;
+  /** `thumb` (default) for tables/cards, `full` for detail views and previews. */
+  variant?: 'thumb' | 'full';
+}
+
+/** Blob URLs are shared across remounts so scrolling/paging never refetches. */
+const photoCache = new Map<string, string>();
+const MAX_CACHE = 200;
+
+function cacheKey(path: string, variant: 'thumb' | 'full') {
+  return `${variant}:${path}`;
+}
+
+function loadPhoto(path: string, variant: 'thumb' | 'full'): Promise<string> {
+  const key = cacheKey(path, variant);
+  const cached = photoCache.get(key);
+  if (cached) return Promise.resolve(cached);
+  const req = attendanceApi.fetchPhoto(path, { thumb: variant === 'thumb' }).then((url) => {
+    if (photoCache.size >= MAX_CACHE) {
+      const oldest = photoCache.keys().next().value;
+      if (oldest) {
+        const oldUrl = photoCache.get(oldest);
+        photoCache.delete(oldest);
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+      }
+    }
+    photoCache.set(key, url);
+    return url;
+  });
+  return req;
 }
 
 /**
@@ -13,35 +42,34 @@ interface Props {
  * then renders via an object URL (plain <img src="/api/files/..."> would
  * not send the Bearer token).
  */
-export function PhotoImage({ path, alt = 'Proof of work', className = '' }: Props) {
+export function PhotoImage({ path, alt = 'Proof of work', className = '', variant = 'thumb' }: Props) {
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
-    let objectUrl: string | null = null;
     setFailed(false);
     setUrl(null);
     if (!path) return;
 
-    attendanceApi
-      .fetchPhoto(path)
+    loadPhoto(path, variant)
       .then((u) => {
-        if (cancelled) {
-          URL.revokeObjectURL(u);
-          return;
-        }
-        objectUrl = u;
-        setUrl(u);
+        if (!cancelled) setUrl(u);
       })
       .catch(() => !cancelled && setFailed(true));
 
     return () => {
       cancelled = true;
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [path]);
+  }, [path, variant]);
+
+  // Reuse the thumbnail already in cache as an instant placeholder for `full`.
+  useEffect(() => {
+    if (variant !== 'full' || !path || url) return;
+    const cachedThumb = photoCache.get(cacheKey(path, 'thumb'));
+    if (cachedThumb) setUrl(cachedThumb);
+  }, [variant, path, url]);
 
   useEffect(() => {
     if (!open) return;

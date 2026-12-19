@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
 
@@ -17,6 +17,7 @@ const ALLOWED = ['image/jpeg', 'image/png', 'image/webp'];
  * Emits a single Blob (JPEG/PNG/WEBP) to the parent.
  */
 export function PhotoUpload({ onCapture, disabled }: Props) {
+  const inputId = useId();
   const [mode, setMode] = useState<Mode>('file');
   const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,6 +42,32 @@ export function PhotoUpload({ onCapture, disabled }: Props) {
     };
   }, [preview]);
 
+  /** Downscale + JPEG-compress client-side so uploads stay small on mobile data. */
+  const compressImage = async (source: Blob, fileName: string): Promise<{ blob: Blob; name: string }> => {
+    const MAX_DIM = 1280;
+    const QUALITY = 0.75;
+    if (typeof createImageBitmap !== 'function') return { blob: source, name: fileName };
+    try {
+      const bitmap = await createImageBitmap(source);
+      const scale = Math.min(1, MAX_DIM / Math.max(bitmap.width, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d')?.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close?.();
+      const compressed = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/jpeg', QUALITY),
+      );
+      if (!compressed) return { blob: source, name: fileName };
+      const baseName = fileName.replace(/\.[^.]+$/, '') || 'proof';
+      return { blob: compressed, name: `${baseName}.jpg` };
+    } catch {
+      return { blob: source, name: fileName };
+    }
+  };
+
   const acceptBlob = (blob: Blob, name: string) => {
     setError(null);
     setPreview((old) => {
@@ -50,7 +77,7 @@ export function PhotoUpload({ onCapture, disabled }: Props) {
     onCapture(blob, name);
   };
 
-  const handleFile = (file: File | undefined) => {
+  const handleFile = async (file: File | undefined) => {
     if (!file) return;
     if (!ALLOWED.includes(file.type)) {
       setError('Only JPEG, PNG or WEBP images are allowed.');
@@ -60,7 +87,8 @@ export function PhotoUpload({ onCapture, disabled }: Props) {
       setError('Max photo size is 5MB.');
       return;
     }
-    acceptBlob(file, file.name || 'proof.jpg');
+    const { blob, name } = await compressImage(file, file.name || 'proof.jpg');
+    acceptBlob(blob, name);
   };
 
   const startCamera = async () => {
@@ -83,9 +111,13 @@ export function PhotoUpload({ onCapture, disabled }: Props) {
   const capture = () => {
     const video = videoRef.current;
     if (!video) return;
+    const MAX_DIM = 1280;
+    const srcW = video.videoWidth || 640;
+    const srcH = video.videoHeight || 480;
+    const scale = Math.min(1, MAX_DIM / Math.max(srcW, srcH));
     const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth || 640;
-    canvas.height = video.videoHeight || 480;
+    canvas.width = Math.round(srcW * scale);
+    canvas.height = Math.round(srcH * scale);
     canvas.getContext('2d')?.drawImage(video, 0, 0, canvas.width, canvas.height);
     canvas.toBlob(
       (blob) => {
@@ -94,7 +126,7 @@ export function PhotoUpload({ onCapture, disabled }: Props) {
         setMode('file');
       },
       'image/jpeg',
-      0.9,
+      0.75,
     );
   };
 
@@ -158,7 +190,7 @@ export function PhotoUpload({ onCapture, disabled }: Props) {
       ) : mode === 'file' ? (
         <div>
           <label
-            htmlFor="photo-file"
+            htmlFor={inputId}
             onDragOver={(e) => {
               e.preventDefault();
               if (!disabled) setDragging(true);
@@ -167,7 +199,7 @@ export function PhotoUpload({ onCapture, disabled }: Props) {
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
-              if (!disabled) handleFile(e.dataTransfer.files?.[0]);
+              if (!disabled) void handleFile(e.dataTransfer.files?.[0]);
             }}
             className={`flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-7 text-center transition ${
               dragging
@@ -183,12 +215,12 @@ export function PhotoUpload({ onCapture, disabled }: Props) {
             </span>
             <span className="text-xs text-slate-500">JPEG, PNG or WEBP · max 5MB</span>
             <input
-              id="photo-file"
+              id={inputId}
               ref={fileRef}
               type="file"
               accept="image/jpeg,image/png,image/webp"
               disabled={disabled}
-              onChange={(e) => handleFile(e.target.files?.[0])}
+              onChange={(e) => void handleFile(e.target.files?.[0])}
               className="sr-only"
             />
           </label>

@@ -1,1 +1,0 @@
-{"root":["./src/App.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/components/DataTable.tsx","./src/components/FileUpload.tsx","./src/components/Modal.tsx","./src/components/ProtectedRoute.tsx","./src/lib/api.ts","./src/pages/LoginPage.tsx","./src/pages/PlaceholderPage.tsx"],"version":"5.9.3"}
