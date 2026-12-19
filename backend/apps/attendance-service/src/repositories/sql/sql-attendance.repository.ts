@@ -10,6 +10,10 @@ export interface AttendanceRow {
   updated_at: Date | string;
   photo_path: string;
   note: string | null;
+  status: string | null;
+  reviewed_by: string | null;
+  reviewed_at: Date | string | null;
+  review_note: string | null;
   created_at: Date | string;
 }
 
@@ -23,6 +27,10 @@ export function mapAttendanceRow(row: AttendanceRow): AttendanceRecord {
     updatedAt: row.updated_at instanceof Date ? row.updated_at : new Date(row.updated_at ?? row.created_at),
     photoPath: row.photo_path,
     note: row.note,
+    status: (row.status as AttendanceRecord['status']) ?? 'PENDING',
+    reviewedBy: row.reviewed_by ?? null,
+    reviewedAt: row.reviewed_at ? (row.reviewed_at instanceof Date ? row.reviewed_at : new Date(row.reviewed_at)) : null,
+    reviewNote: row.review_note ?? null,
     createdAt: row.created_at instanceof Date ? row.created_at : new Date(row.created_at),
   };
 }
@@ -41,7 +49,7 @@ export abstract class SqlAttendanceRepository implements IAttendanceRepository {
   protected abstract dateColumnSelect(): string;
 
   private selectColumns(): string {
-    return `id, employee_id, ${this.dateColumnSelect()} AS date, clock_in_at, updated_at, photo_path, note, created_at`;
+    return `id, employee_id, ${this.dateColumnSelect()} AS date, clock_in_at, updated_at, photo_path, note, status, reviewed_by, reviewed_at, review_note, created_at`;
   }
 
   private buildFilters(filters: AttendanceListQuery, startIndex: number): { where: string; params: unknown[] } {
@@ -67,14 +75,31 @@ export abstract class SqlAttendanceRepository implements IAttendanceRepository {
       params.push(this.toDbDateTime(filters.to, true));
       clauses.push(`clock_in_at <= ${this.placeholders(1, startIndex + params.length - 1)}`);
     }
+    if (filters.status) {
+      params.push(filters.status);
+      clauses.push(`status = ${this.placeholders(1, startIndex + params.length - 1)}`);
+    }
     return { where: clauses.length ? `WHERE ${clauses.join(' AND ')}` : '', params };
   }
 
   async create(input: AttendanceInput): Promise<AttendanceRecord> {
     await this.db.execute(
-      `INSERT INTO attendances (id, employee_id, date, clock_in_at, updated_at, photo_path, note, created_at)
-       VALUES (${this.placeholders(8)})`,
-      [input.id, input.employeeId, input.date, input.clockInAt, input.updatedAt, input.photoPath, input.note, input.createdAt],
+      `INSERT INTO attendances (id, employee_id, date, clock_in_at, updated_at, photo_path, note, status, reviewed_by, reviewed_at, review_note, created_at)
+       VALUES (${this.placeholders(12)})`,
+      [
+        input.id,
+        input.employeeId,
+        input.date,
+        input.clockInAt,
+        input.updatedAt,
+        input.photoPath,
+        input.note,
+        input.status,
+        input.reviewedBy,
+        input.reviewedAt,
+        input.reviewNote,
+        input.createdAt,
+      ],
     );
     return { ...input };
   }
@@ -110,6 +135,22 @@ export abstract class SqlAttendanceRepository implements IAttendanceRepository {
     if (patch.photoPath !== undefined) {
       params.push(patch.photoPath);
       sets.push(`photo_path = ${this.placeholders(1, params.length)}`);
+    }
+    if (patch.status !== undefined) {
+      params.push(patch.status);
+      sets.push(`status = ${this.placeholders(1, params.length)}`);
+    }
+    if (patch.reviewedBy !== undefined) {
+      params.push(patch.reviewedBy);
+      sets.push(`reviewed_by = ${this.placeholders(1, params.length)}`);
+    }
+    if (patch.reviewedAt !== undefined) {
+      params.push(patch.reviewedAt);
+      sets.push(`reviewed_at = ${this.placeholders(1, params.length)}`);
+    }
+    if (patch.reviewNote !== undefined) {
+      params.push(patch.reviewNote);
+      sets.push(`review_note = ${this.placeholders(1, params.length)}`);
     }
     params.push(patch.updatedAt);
     sets.push(`updated_at = ${this.placeholders(1, params.length)}`);

@@ -3,7 +3,7 @@ import { MessagePattern, Payload, RpcException } from '@nestjs/microservices';
 import { AUTH_PATTERNS, DomainError, EMPLOYEE_PATTERNS, ListQueryDto } from '@apps/shared';
 import { EmployeeService } from './employee.service';
 import { LoginDto, Role } from '@apps/dto/user';
-import { CreateEmployeeDto, UpdateEmployeeDto } from '@apps/dto/employee';
+import { CreateEmployeeDto, UpdateEmployeeDto, UpdateProfileDto } from '@apps/dto/employee';
 
 function rpcError(err: unknown): never {
   if (err instanceof DomainError) {
@@ -67,9 +67,18 @@ export class EmployeeController {
   }
 
   @MessagePattern(EMPLOYEE_PATTERNS.UPDATE)
-  async update(@Payload() payload: { id: string; dto: UpdateEmployeeDto; actorRole?: Role }) {
+  async update(@Payload() payload: { id: string; dto: UpdateEmployeeDto & Record<string, unknown>; actorRole?: Role }) {
     try {
       return await this.service.update(payload.id, payload.dto, payload.actorRole);
+    } catch (err) {
+      rpcError(err);
+    }
+  }
+
+  @MessagePattern(EMPLOYEE_PATTERNS.UPDATE_PROFILE)
+  async updateProfile(@Payload() payload: { id: string; dto: UpdateProfileDto & Record<string, unknown> }) {
+    try {
+      return await this.service.updateProfile(payload.id, payload.dto ?? {});
     } catch (err) {
       rpcError(err);
     }

@@ -14,6 +14,10 @@ export interface AttendanceDoc {
   updatedAt: Date;
   photoPath: string;
   note: string | null;
+  status?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: Date | null;
+  reviewNote?: string | null;
   createdAt: Date;
 }
 
@@ -26,6 +30,10 @@ function toRecord(doc: WithId<AttendanceDoc>): AttendanceRecord {
     updatedAt: doc.updatedAt ?? doc.createdAt,
     photoPath: doc.photoPath,
     note: doc.note ?? null,
+    status: (doc.status as AttendanceRecord['status']) ?? 'PENDING',
+    reviewedBy: doc.reviewedBy ?? null,
+    reviewedAt: doc.reviewedAt ?? null,
+    reviewNote: doc.reviewNote ?? null,
     createdAt: doc.createdAt,
   };
 }
@@ -48,6 +56,10 @@ export class MongoAttendanceRepository implements IAttendanceRepository {
       updatedAt: input.updatedAt,
       photoPath: input.photoPath,
       note: input.note,
+      status: input.status,
+      reviewedBy: input.reviewedBy,
+      reviewedAt: input.reviewedAt,
+      reviewNote: input.reviewNote,
       createdAt: input.createdAt,
     };
     await this.collection.insertOne(doc);
@@ -70,6 +82,10 @@ export class MongoAttendanceRepository implements IAttendanceRepository {
     const set: Partial<AttendanceDoc> = { updatedAt: patch.updatedAt };
     if (patch.note !== undefined) set.note = patch.note;
     if (patch.photoPath !== undefined) set.photoPath = patch.photoPath;
+    if (patch.status !== undefined) set.status = patch.status;
+    if (patch.reviewedBy !== undefined) set.reviewedBy = patch.reviewedBy;
+    if (patch.reviewedAt !== undefined) set.reviewedAt = patch.reviewedAt;
+    if (patch.reviewNote !== undefined) set.reviewNote = patch.reviewNote;
 
     const doc = await this.collection.findOneAndUpdate(
       { _id: new ObjectId(id) },
@@ -92,6 +108,7 @@ export class MongoAttendanceRepository implements IAttendanceRepository {
       if (filters.from) filter.date.$gte = filters.from;
       if (filters.to) filter.date.$lte = filters.to;
     }
+    if (filters.status) filter.status = filters.status;
     const [total, docs] = await Promise.all([
       this.collection.countDocuments(filter),
       this.collection

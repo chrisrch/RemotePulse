@@ -1,3 +1,20 @@
+export const ATTENDANCE_STATUS_PENDING = 'PENDING';
+export const ATTENDANCE_STATUS_APPROVED = 'APPROVED';
+export const ATTENDANCE_STATUS_REJECTED = 'REJECTED';
+export type AttendanceStatus =
+  | typeof ATTENDANCE_STATUS_PENDING
+  | typeof ATTENDANCE_STATUS_APPROVED
+  | typeof ATTENDANCE_STATUS_REJECTED;
+export const ATTENDANCE_STATUSES: AttendanceStatus[] = [
+  ATTENDANCE_STATUS_PENDING,
+  ATTENDANCE_STATUS_APPROVED,
+  ATTENDANCE_STATUS_REJECTED,
+];
+export const REVIEWABLE_ATTENDANCE_STATUSES: AttendanceStatus[] = [
+  ATTENDANCE_STATUS_APPROVED,
+  ATTENDANCE_STATUS_REJECTED,
+];
+
 export interface CreateAttendanceDto {
   employeeId: string;
   note?: string | null;
@@ -9,8 +26,17 @@ export interface UpdateAttendanceDto {
   photoPath?: string;
 }
 
+export interface ReviewAttendanceDto {
+  status: AttendanceStatus;
+  reviewNote?: string | null;
+}
+
 export interface AttendanceUpdateInput extends UpdateAttendanceDto {
   updatedAt: Date;
+  status?: AttendanceStatus;
+  reviewedBy?: string | null;
+  reviewedAt?: Date | null;
+  reviewNote?: string | null;
 }
 
 export interface AttendanceDto {
@@ -23,6 +49,10 @@ export interface AttendanceDto {
   updatedAt: string; // ISO timestamp (last note/photo update)
   photoPath: string;
   note: string | null;
+  status: AttendanceStatus;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  reviewNote: string | null;
   createdAt: string;
 }
 
@@ -35,6 +65,10 @@ export interface AttendanceRecord {
   updatedAt: Date;
   photoPath: string;
   note: string | null;
+  status: AttendanceStatus;
+  reviewedBy: string | null;
+  reviewedAt: Date | null;
+  reviewNote: string | null;
   createdAt: Date;
 }
 
@@ -46,6 +80,10 @@ export interface AttendanceInput {
   updatedAt: Date;
   photoPath: string;
   note: string | null;
+  status: AttendanceStatus;
+  reviewedBy: string | null;
+  reviewedAt: Date | null;
+  reviewNote: string | null;
   createdAt: Date;
 }
 
@@ -54,4 +92,5 @@ export interface AttendanceListQuery {
   employeeIds?: string[]; // resolved from employee-service when searching by name/email
   from?: string; // YYYY-MM-DD (inclusive)
   to?: string; // YYYY-MM-DD (inclusive)
+  status?: AttendanceStatus;
 }

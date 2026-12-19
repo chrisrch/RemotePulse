@@ -9,8 +9,9 @@ import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StatCard } from '../components/ui/StatCard';
 import { useToast } from '../components/ui/Toast';
-import type { Employee, EmployeePayload } from '../types';
+import { roleLabel, roleTone, type Employee, type EmployeePayload, type EmployeeUpdatePayload } from '../types';
 import { EmployeeFormModal } from './EmployeeFormModal';
+import { useAuth } from '../context/AuthContext';
 
 function initials(name: string) {
   return name
@@ -22,6 +23,7 @@ function initials(name: string) {
 }
 
 export function AdminEmployeesPage() {
+  const { user } = useAuth();
   const { showToast } = useToast();
   const [rows, setRows] = useState<Employee[]>([]);
   const [total, setTotal] = useState(0);
@@ -83,16 +85,18 @@ export function AdminEmployeesPage() {
     void loadSummary();
   }, [loadSummary]);
 
-  const handleSave = async (payload: EmployeePayload) => {
-    if (editing) {
-      const patch = { ...payload };
-      if (!patch.password) delete patch.password;
-      await employeeApi.update(editing.id, patch);
-      showToast('Employee updated', 'success');
-    } else {
-      await employeeApi.create(payload);
-      showToast('Employee created', 'success');
-    }
+  const handleCreate = async (payload: EmployeePayload) => {
+    await employeeApi.create(payload);
+    showToast('Employee created', 'success');
+    setFormOpen(false);
+    setEditing(null);
+    await Promise.all([load(), loadSummary()]);
+  };
+
+  const handleUpdate = async (payload: EmployeeUpdatePayload) => {
+    if (!editing) return;
+    await employeeApi.update(editing.id, payload);
+    showToast('Employee updated', 'success');
     setFormOpen(false);
     setEditing(null);
     await Promise.all([load(), loadSummary()]);
@@ -133,8 +137,8 @@ export function AdminEmployeesPage() {
       key: 'role',
       header: 'Role',
       render: (r) => (
-        <Badge tone={r.role === 'ADMIN_HRD' ? 'violet' : r.role === 'SUPERVISOR' ? 'amber' : 'sky'}>
-          {r.role === 'ADMIN_HRD' ? 'HRD Admin' : r.role === 'SUPERVISOR' ? 'Supervisor' : 'Employee'}
+        <Badge tone={roleTone(r.role)}>
+          {roleLabel(r.role)}
         </Badge>
       ),
     },
@@ -163,7 +167,7 @@ export function AdminEmployeesPage() {
     <div className="space-y-7">
       <PageHeader
         eyebrow="HRD Administration"
-        title="Employee Master Data"
+        title="Employee Data"
         description="Create, update and manage employee accounts across the organization."
         actions={
           <Button
@@ -184,8 +188,8 @@ export function AdminEmployeesPage() {
         <StatCard label="HRD admins" value={summary?.admins ?? '—'} hint="Administrative accounts" icon="shield" tone="amber" />
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-sm">
+      <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-3">
+        <div className="relative w-full">
           <Icon
             name="search"
             size={16}
@@ -195,15 +199,17 @@ export function AdminEmployeesPage() {
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by name, email, job title or department…"
+            placeholder="Search employees…"
             className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10"
           />
         </div>
         {debouncedSearch && (
-          <Button size="sm" variant="ghost" onClick={() => setSearch('')}>
-            <Icon name="x" size={14} />
-            Clear search
-          </Button>
+          <div className="sm:col-span-2">
+            <Button size="sm" variant="ghost" onClick={() => setSearch('')}>
+              <Icon name="x" size={14} />
+              Clear search
+            </Button>
+          </div>
         )}
       </div>
 
@@ -219,10 +225,17 @@ export function AdminEmployeesPage() {
         onPageChange={setPage}
         emptyText="No employees match your search"
         emptyIcon={<Icon name="users" size={22} />}
-        actions={(r) =>
-          r.role === 'SUPERVISOR' ? (
-            <span className="text-xs text-slate-400">Managed by seed</span>
-          ) : (
+        actions={(r) => {
+          const isSupervisor = user?.role === 'SUPERVISOR';
+          const locked = !isSupervisor && (r.role === 'SUPERVISOR' || r.role === 'ADMIN_HRD');
+          if (locked) {
+            return (
+              <span className="text-xs text-slate-400">
+                {r.role === 'SUPERVISOR' ? 'Supervisor only' : 'Protected'}
+              </span>
+            );
+          }
+          return (
             <div className="flex justify-end gap-1.5">
               <Button
                 size="sm"
@@ -240,18 +253,20 @@ export function AdminEmployeesPage() {
                 Delete
               </Button>
             </div>
-          )
-        }
+          );
+        }}
       />
 
       {formOpen && (
         <EmployeeFormModal
           employee={editing}
+          actorRole={user?.role ?? 'ADMIN_HRD'}
           onClose={() => {
             setFormOpen(false);
             setEditing(null);
           }}
-          onSave={handleSave}
+          onCreate={handleCreate}
+          onUpdate={handleUpdate}
         />
       )}
 

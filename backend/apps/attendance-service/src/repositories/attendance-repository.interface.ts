@@ -1,5 +1,6 @@
 import { AttendanceInput, AttendanceListQuery, AttendanceRecord, PageQuery, Paginated, AttendanceUpdateInput } from "@apps/shared";
 
+
 /** Persistence port for attendance records. */
 export abstract class IAttendanceRepository {
   abstract create(input: AttendanceInput): Promise<AttendanceRecord>;

@@ -1,9 +1,15 @@
 import { Inject, Injectable, Logger, OnModuleInit, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
+  ATTENDANCE_STATUS_APPROVED,
+  ATTENDANCE_STATUS_PENDING,
+  ATTENDANCE_STATUS_REJECTED,
+  ATTENDANCE_STATUSES,
+  REVIEWABLE_ATTENDANCE_STATUSES,
   AttendanceDto,
   AttendanceListQuery,
   AttendanceRecord,
+  AttendanceStatus,
   BadRequestError,
   ConflictError,
   CreateAttendanceDto,
@@ -11,6 +17,7 @@ import {
   ForbiddenError,
   NotFoundError,
   Paginated,
+  ReviewAttendanceDto,
   UpdateAttendanceDto,
   AttendanceUpdateInput,
   ValidationError,
@@ -34,6 +41,10 @@ function toDto(record: AttendanceRecord): AttendanceDto {
     updatedAt: record.updatedAt.toISOString(),
     photoPath: record.photoPath,
     note: record.note,
+    status: record.status ?? ATTENDANCE_STATUS_PENDING,
+    reviewedBy: record.reviewedBy ?? null,
+    reviewedAt: record.reviewedAt ? record.reviewedAt.toISOString() : null,
+    reviewNote: record.reviewNote ?? null,
     createdAt: record.createdAt.toISOString(),
   };
 }
@@ -127,6 +138,10 @@ export class AttendanceService implements OnModuleInit {
         updatedAt: now,
         photoPath: dto.photoPath,
         note: dto.note?.trim() || null,
+        status: ATTENDANCE_STATUS_PENDING,
+        reviewedBy: null,
+        reviewedAt: null,
+        reviewNote: null,
         createdAt: now,
       });
     } catch (err) {
@@ -151,14 +166,55 @@ export class AttendanceService implements OnModuleInit {
     if (!existing) throw new NotFoundError('Attendance record not found');
     if (existing.employeeId !== employeeId)
       throw new ForbiddenError('You can only update your own attendance');
+    // Approved attendance is final; a rejected one must have its photo replaced.
+    if (existing.status === ATTENDANCE_STATUS_APPROVED)
+      throw new ForbiddenError('Approved attendance is locked and cannot be changed');
+    if (existing.status === ATTENDANCE_STATUS_REJECTED && dto.photoPath === undefined)
+      throw new ValidationError('Rejected attendance requires a replacement photo');
 
-    const patch: AttendanceUpdateInput = { updatedAt: new Date() };
+    const now = new Date();
+    const patch: AttendanceUpdateInput = { updatedAt: now };
     if (dto.note !== undefined)
       patch.note = dto.note === null ? null : (dto.note.trim() || null);
-    if (dto.photoPath !== undefined)
+    if (dto.photoPath !== undefined) {
       patch.photoPath = dto.photoPath.trim();
+      patch.status = ATTENDANCE_STATUS_PENDING;
+      patch.reviewedBy = null;
+      patch.reviewedAt = null;
+      patch.reviewNote = null;
+    }
 
     const updated = await this.repo.update(id, patch);
+    if (!updated) throw new NotFoundError('Attendance record not found');
+    const [enriched] = await this.enrich([toDto(updated)]);
+    return enriched;
+  }
+
+  async review(
+    id: string,
+    dto: ReviewAttendanceDto,
+    reviewerId: string,
+  ): Promise<AttendanceDto> {
+    if (!id) throw new BadRequestError('Attendance id is required');
+    if (!reviewerId) throw new BadRequestError('reviewerId is required');
+    if (!ATTENDANCE_STATUSES.includes(dto.status) || !REVIEWABLE_ATTENDANCE_STATUSES.includes(dto.status))
+      throw new ValidationError(`status must be one of: ${REVIEWABLE_ATTENDANCE_STATUSES.join(', ')}`);
+    if (dto.reviewNote !== undefined && dto.reviewNote !== null && dto.reviewNote.length > 500)
+      throw new ValidationError('Review note must be at most 500 characters');
+
+    const existing = await this.repo.findById(id);
+    if (!existing) throw new NotFoundError('Attendance record not found');
+    if (existing.status !== ATTENDANCE_STATUS_PENDING)
+      throw new ConflictError('Attendance has already been reviewed. Wait for the employee to submit a new photo.');
+
+    const now = new Date();
+    const updated = await this.repo.update(id, {
+      updatedAt: now,
+      status: dto.status as AttendanceStatus,
+      reviewedBy: reviewerId,
+      reviewedAt: now,
+      reviewNote: (dto.reviewNote ?? '').trim() || null,
+    });
     if (!updated) throw new NotFoundError('Attendance record not found');
     const [enriched] = await this.enrich([toDto(updated)]);
     return enriched;

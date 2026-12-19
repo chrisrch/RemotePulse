@@ -1,7 +1,7 @@
 import { Controller, Logger } from '@nestjs/common';
 import { MessagePattern, Payload, RpcException } from '@nestjs/microservices';
 import { AttendanceService } from './attendance.service';
-import { ATTENDANCE_PATTERNS, AttendanceListQuery, CreateAttendanceDto, DomainError, UpdateAttendanceDto } from '@apps/shared';
+import { ATTENDANCE_PATTERNS, AttendanceListQuery, CreateAttendanceDto, DomainError, ReviewAttendanceDto, UpdateAttendanceDto } from '@apps/shared';
 
 function rpcError(err: unknown): never {
   if (err instanceof DomainError) {
@@ -33,6 +33,16 @@ export class AttendanceController {
     try {
       const { id, employeeId, ...dto } = payload;
       return await this.service.update(employeeId, id, dto as UpdateAttendanceDto);
+    } catch (err) {
+      rpcError(err);
+    }
+  }
+
+  @MessagePattern(ATTENDANCE_PATTERNS.REVIEW)
+  async review(@Payload() payload: { id: string; status: 'APPROVED' | 'REJECTED'; reviewNote?: string | null; reviewerId: string }) {
+    try {
+      const { id, reviewerId, ...dto } = payload;
+      return await this.service.review(id, dto as ReviewAttendanceDto, reviewerId);
     } catch (err) {
       rpcError(err);
     }
