@@ -38,12 +38,19 @@ function resolveSqlParams(config: ConfigService, client: 'mysql' | 'postgres'): 
   const defaultPort = client === 'mysql' ? 3306 : 5432;
   const uri = config.get<string>('DB_URI');
   if (uri) return parseSqlUri(uri, defaultPort);
+
+  // Client-specific variables win over the shared DB_* ones, so flipping
+  // DB_CLIENT alone is enough (MYSQL_PORT / POSTGRES_PORT are both set).
+  const pick = (key: string, fallbackKey: string, fallback: string): string =>
+    config.get<string>(key) ?? config.get<string>(fallbackKey) ?? fallback;
+  const prefix = client === 'mysql' ? 'MYSQL' : 'POSTGRES';
+
   return {
-    host: config.get<string>('DB_HOST', 'localhost'),
-    port: Number(config.get<string>('DB_PORT', String(defaultPort))),
-    user: config.get<string>('DB_USER', client === 'mysql' ? 'root' : 'postgres'),
-    password: config.get<string>('DB_PASSWORD', ''),
-    database: config.get<string>('DB_NAME', 'absensi'),
+    host: pick(`${prefix}_HOST`, 'DB_HOST', 'localhost'),
+    port: Number(pick(`${prefix}_PORT`, 'DB_PORT', String(defaultPort))),
+    user: pick(`${prefix}_USER`, 'DB_USER', client === 'mysql' ? 'root' : 'postgres'),
+    password: pick(`${prefix}_PASSWORD`, 'DB_PASSWORD', ''),
+    database: pick(`${prefix}_DATABASE`, 'DB_NAME', 'absensi'),
   };
 }
 
@@ -88,11 +95,13 @@ export class DatabaseModule implements OnApplicationShutdown {
         {
           provide: MONGO_CLIENT,
           inject: [ConfigService, DB_CLIENT],
-          useFactory: (config: ConfigService, client: DbClientType): MongoConnection | null => {
+          useFactory: async (config: ConfigService, client: DbClientType): Promise<MongoConnection | null> => {
             if (client !== 'mongodb') return null;
-            const uri = config.get<string>('DB_URI') ?? config.get<string>('MONGO_URI') ?? 'mongodb://localhost:27017';
-            const database = config.get<string>('DB_NAME', 'absensi');
-            return new MongoConnection({ uri, database });
+            const uri = config.get<string>('MONGO_URI') ?? config.get<string>('DB_URI') ?? 'mongodb://localhost:27017';
+            const database = config.get<string>('MONGO_DATABASE') ?? config.get<string>('DB_NAME', 'absensi');
+            const connection = new MongoConnection({ uri, database });
+            await connection.connect();
+            return connection;
           },
         },
         {
