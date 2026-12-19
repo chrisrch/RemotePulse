@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS attendances (
   clock_in_at TIMESTAMPTZ NOT NULL,
   photo_path VARCHAR(255) NOT NULL,
   note VARCHAR(500) NULL,
+  status VARCHAR(16) NOT NULL DEFAULT 'PENDING'
+    CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED')),
+  reviewed_by UUID NULL,
+  reviewed_at TIMESTAMPTZ NULL,
+  review_note VARCHAR(500) NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT uq_attendances_employee_date UNIQUE (employee_id, date)
@@ -33,6 +38,33 @@ CREATE TABLE IF NOT EXISTS attendances (
 
 CREATE INDEX IF NOT EXISTS idx_attendances_employee_clock ON attendances (employee_id, clock_in_at DESC);
 CREATE INDEX IF NOT EXISTS idx_attendances_clock ON attendances (clock_in_at DESC);
+CREATE INDEX IF NOT EXISTS idx_attendances_status_clock ON attendances (status, clock_in_at DESC);
+CREATE INDEX IF NOT EXISTS idx_attendances_date ON attendances (date DESC);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  event_id    UUID          PRIMARY KEY,
+  ts          TIMESTAMPTZ   NOT NULL,
+  action      VARCHAR(60)   NOT NULL,
+  actor_id    VARCHAR(64),
+  actor_email VARCHAR(190),
+  actor_role  VARCHAR(20),
+  target_id   VARCHAR(64),
+  target_email VARCHAR(190),
+  outcome     VARCHAR(10)   NOT NULL,
+  status_code INTEGER       NOT NULL,
+  duration_ms INTEGER       NOT NULL,
+  ip          VARCHAR(64),
+  user_agent  VARCHAR(500),
+  trace_id    UUID          NOT NULL,
+  reason      VARCHAR(500)
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_logs (ts DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_actor_ts ON audit_logs (actor_id, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_actor_email_ts ON audit_logs (actor_email, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_action_ts ON audit_logs (action, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_target_email_ts ON audit_logs (target_email, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_outcome_ts ON audit_logs (outcome, ts DESC);
 
 -- Seed users (password: password123)
 INSERT INTO employees (id, email, password_hash, full_name, role, job_title, department, active)

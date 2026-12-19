@@ -16,6 +16,11 @@ interface AuditedRequest {
   originalUrl?: string;
 }
 
+/** Normalise an email-ish value from a response body. */
+function readEmail(value: unknown): string | null {
+  return typeof value === 'string' && value.includes('@') ? value.trim().toLowerCase().slice(0, 190) : null;
+}
+
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
   constructor(
@@ -29,7 +34,11 @@ export class AuditInterceptor implements NestInterceptor {
 
     const req = context.switchToHttp().getRequest<AuditedRequest>();
     const startedAt = Date.now();
-    const traceId = this.headerString(req, 'x-request-id') ?? crypto.randomUUID();
+    const incomingTraceId = this.headerString(req, 'x-request-id');
+    const traceId =
+      incomingTraceId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(incomingTraceId)
+        ? incomingTraceId
+        : crypto.randomUUID();
 
     const base = {
       action: meta.action,
@@ -98,12 +107,29 @@ export class AuditInterceptor implements NestInterceptor {
       if (userObj?.id) targetId = userObj.id;
     }
 
+    // Best-effort target email straight from the response body. Events whose
+    // response has no email (e.g. employee.delete) get it resolved by the
+    // audit service when the batch is flushed.
+    const result = (outcome.result ?? {}) as Record<string, unknown>;
+    let targetEmail: string | null =
+      readEmail(result.email) ??
+      readEmail(result.employeeEmail) ??
+      readEmail(result.targetEmail) ??
+      (meta.actorFromResultField && typeof result.user === 'object' && result.user
+        ? readEmail((result.user as { email?: unknown }).email)
+        : null);
+
+    if (targetId && targetId === actorId) {
+      targetEmail = targetEmail ?? actorEmail;
+    }
+
     this.audit.enqueue({
       ...base,
       actorId,
       actorEmail,
       actorRole,
       targetId,
+      targetEmail,
       outcome: outcome.outcome,
       statusCode: outcome.statusCode,
       durationMs: outcome.durationMs,

@@ -6,7 +6,7 @@ import { dirname, join } from "path";
 import { randomUUID } from "crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "fs";
 import { firstValueFrom, timeout } from "rxjs";
-import { AuditEventInput, AuditRecordBatchResult } from "@apps/domain/audit.entities";
+import { AuditEventInput, AuditRecordBatchResult } from "@apps/domain/audit.entity";
 import { AUDIT_PATTERNS } from "@apps/shared";
 
 const FLUSH_INTERVAL_MS = 500;

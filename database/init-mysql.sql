@@ -22,13 +22,44 @@ CREATE TABLE IF NOT EXISTS attendances (
   clock_in_at DATETIME(3) NOT NULL,
   photo_path VARCHAR(255) NOT NULL,
   note VARCHAR(500) NULL,
+  status ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'PENDING',
+  reviewed_by CHAR(36) NULL,
+  reviewed_at DATETIME(3) NULL,
+  review_note VARCHAR(500) NULL,
   created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   CONSTRAINT fk_attendances_employee FOREIGN KEY (employee_id) REFERENCES employees (id) ON UPDATE CASCADE ON DELETE CASCADE,
   CONSTRAINT uq_attendances_employee_date UNIQUE (employee_id, date),
   INDEX idx_attendances_employee_clock (employee_id, clock_in_at DESC),
-  INDEX idx_attendances_clock (clock_in_at DESC)
+  INDEX idx_attendances_clock (clock_in_at DESC),
+  INDEX idx_attendances_status_clock (status, clock_in_at DESC),
+  INDEX idx_attendances_date (date DESC)
 );
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  event_id    CHAR(36)     NOT NULL,
+  ts          DATETIME(3)  NOT NULL,
+  action      VARCHAR(60)  NOT NULL,
+  actor_id    VARCHAR(64)  NULL,
+  actor_email VARCHAR(190) NULL,
+  actor_role  VARCHAR(20)  NULL,
+  target_id   VARCHAR(64)  NULL,
+  target_email VARCHAR(190) NULL,
+  outcome     VARCHAR(10)  NOT NULL,
+  status_code INT          NOT NULL,
+  duration_ms INT          NOT NULL,
+  ip          VARCHAR(64)  NULL,
+  user_agent  VARCHAR(500) NULL,
+  trace_id    CHAR(36)     NOT NULL,
+  reason      VARCHAR(500) NULL,
+  PRIMARY KEY (event_id),
+  KEY idx_audit_ts (ts),
+  KEY idx_audit_actor_ts (actor_id, ts),
+  KEY idx_audit_actor_email_ts (actor_email, ts),
+  KEY idx_audit_action_ts (action, ts),
+  KEY idx_audit_target_email_ts (target_email, ts),
+  KEY idx_audit_outcome_ts (outcome, ts)
+) ENGINE=InnoDB;
 
 INSERT INTO employees (id, email, password_hash, full_name, role, job_title, department, active)
 VALUES
