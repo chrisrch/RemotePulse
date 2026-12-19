@@ -6,6 +6,9 @@ import { EmployeeService } from './employee.service';
 import { employeeRepositoryProvider } from './repositories/employee-repository.factory';
 import { IEmployeeRepository } from './repositories/employee-repository.interface';
 import { DatabaseModule } from '@apps/database';
+import { AuditController } from './audit.controller';
+import { AuditService } from './audit.service';
+import { auditRepositoryProvider } from './repositories/audit-repositor.factory';
 
 @Module({
   imports: [
@@ -15,8 +18,8 @@ import { DatabaseModule } from '@apps/database';
     }),
     DatabaseModule.forRoot(),
   ],
-  controllers: [EmployeeController],
-  providers: [EmployeeService, employeeRepositoryProvider],
+  controllers: [EmployeeController, AuditController],
+  providers: [EmployeeService, AuditService, employeeRepositoryProvider, auditRepositoryProvider],
   exports: [IEmployeeRepository],
 })
 export class EmployeeModule { }

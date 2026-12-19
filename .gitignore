@@ -11,3 +11,9 @@ coverage/
 .idea/
 frontend/.vite/
 backend/.nest/
+uploads/
+backend/uploads/
+audit/
+backend/audit/
+tsconfig.tsbuildinfo
+*.tsbuildinfo

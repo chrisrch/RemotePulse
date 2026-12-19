@@ -6,6 +6,7 @@ import { Button } from '../components/ui/Button';
 import { Icon } from '../components/ui/Icon';
 import { Input } from '../components/ui/Input';
 import { useAuth } from '../context/AuthContext';
+import { resetBodyScrollLock } from '../lib/scrollLock';
 import { homePathForRole, type Role } from '../types';
 
 const DEMO_ACCOUNTS: { role: Role; label: string; email: string; icon: 'users' | 'user' | 'shield' }[] = [
@@ -33,8 +34,11 @@ export function LoginPage() {
     setLoading(true);
     try {
       const res = await authApi.login(email.trim(), password);
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      resetBodyScrollLock();
       login(res.accessToken, res.user);
       const home = homePathForRole(res.user.role);
+      window.scrollTo(0, 0);
       navigate(location.state?.from || home, { replace: true });
     } catch (err) {
       setError(getErrorMessage(err, 'Login failed'));

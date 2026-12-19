@@ -58,6 +58,7 @@ async function main() {
       updatedAt: string;
       photoPath: string;
       note: string | null;
+      status: string;
     }>(ATTENDANCE_PATTERNS.CREATE, {
       employeeId,
       photoPath: '/uploads/test-photo.jpg',
@@ -75,6 +76,13 @@ async function main() {
       photoPath: '/uploads/duplicate-photo.jpg',
       note: 'second clock',
     }, 409);
+
+    if (created.status !== 'PENDING') {
+      console.error('FAIL [create-status-pending]', created.status);
+      process.exitCode = 1;
+    } else {
+      console.log('PASS [create-status-pending]');
+    }
 
     const fetched = await call<{ id: string; clockInAt: string; updatedAt: string }>(ATTENDANCE_PATTERNS.GET, {
       id: created.id,
@@ -112,6 +120,68 @@ async function main() {
       employeeId: '00000000-0000-4000-8000-000000000000',
       note: 'not mine',
     }, 403);
+
+    await expectError('review-invalid-status', ATTENDANCE_PATTERNS.REVIEW, {
+      id: created.id,
+      status: 'PENDING',
+      reviewerId: '11111111-1111-4111-8111-111111111111',
+    }, 422);
+
+    const reviewed = await call<{ status: string; reviewerId?: string; reviewedBy: string; reviewedAt: string; reviewNote: string | null }>(
+      ATTENDANCE_PATTERNS.REVIEW,
+      {
+        id: created.id,
+        status: 'REJECTED',
+        reviewNote: 'Photo unclear, please retake',
+        reviewerId: '11111111-1111-4111-8111-111111111111',
+      },
+    );
+    const reviewOk =
+      reviewed?.status === 'REJECTED' &&
+      reviewed?.reviewedBy === '11111111-1111-4111-8111-111111111111' &&
+      !!reviewed?.reviewedAt &&
+      reviewed?.reviewNote === 'Photo unclear, please retake';
+    console.log(reviewOk ? 'PASS [review-reject]' : 'FAIL [review-reject]', reviewed);
+    if (!reviewOk) process.exitCode = 1;
+
+    await expectError('review-already-rejected', ATTENDANCE_PATTERNS.REVIEW, {
+      id: created.id,
+      status: 'APPROVED',
+      reviewerId: '11111111-1111-4111-8111-111111111111',
+    }, 409);
+
+    await wait(20);
+    const resubmitted = await call<{ status: string; reviewedBy: string | null; reviewedAt: string | null; reviewNote: string | null; photoPath: string }>(
+      ATTENDANCE_PATTERNS.UPDATE,
+      {
+        id: created.id,
+        employeeId,
+        photoPath: '/uploads/updated-photo.jpg',
+      },
+    );
+    const resubmitOk =
+      resubmitted?.status === 'PENDING' &&
+      resubmitted?.reviewedBy === null &&
+      resubmitted?.reviewedAt === null &&
+      resubmitted?.reviewNote === null &&
+      resubmitted?.photoPath === '/uploads/updated-photo.jpg';
+    console.log(resubmitOk ? 'PASS [update-photo-resets-review]' : 'FAIL [update-photo-resets-review]', resubmitted);
+    if (!resubmitOk) process.exitCode = 1;
+
+    const approved = await call<{ status: string; reviewedBy: string }>(ATTENDANCE_PATTERNS.REVIEW, {
+      id: created.id,
+      status: 'APPROVED',
+      reviewerId: '11111111-1111-4111-8111-111111111111',
+    });
+    const approveOk = approved?.status === 'APPROVED' && approved?.reviewedBy === '11111111-1111-4111-8111-111111111111';
+    console.log(approveOk ? 'PASS [review-approve]' : 'FAIL [review-approve]', approved);
+    if (!approveOk) process.exitCode = 1;
+
+    await expectError('review-already-approved', ATTENDANCE_PATTERNS.REVIEW, {
+      id: created.id,
+      status: 'REJECTED',
+      reviewerId: '11111111-1111-4111-8111-111111111111',
+    }, 409);
 
     const history = await call<{ items: unknown[]; total: number }>(ATTENDANCE_PATTERNS.MY_HISTORY, {
       employeeId,

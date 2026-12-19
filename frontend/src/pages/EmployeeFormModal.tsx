@@ -3,12 +3,14 @@ import { getErrorMessage } from '../api/axios';
 import { Button } from '../components/ui/Button';
 import { Field, Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
-import type { Employee, EmployeePayload, Role } from '../types';
+import type { Employee, EmployeePayload, EmployeeUpdatePayload, Role } from '../types';
 
 interface Props {
   employee: Employee | null; // null = create
+  actorRole: Role;
   onClose: () => void;
-  onSave: (payload: EmployeePayload) => Promise<void>;
+  onCreate: (payload: EmployeePayload) => Promise<void>;
+  onUpdate: (payload: EmployeeUpdatePayload) => Promise<void>;
 }
 
 function initials(name: string) {
@@ -20,12 +22,13 @@ function initials(name: string) {
     .join('');
 }
 
-export function EmployeeFormModal({ employee, onClose, onSave }: Props) {
+export function EmployeeFormModal({ employee, actorRole, onClose, onCreate, onUpdate }: Props) {
   const isEdit = Boolean(employee);
+  const isSupervisor = actorRole === 'SUPERVISOR';
   const [fullName, setFullName] = useState(employee?.fullName ?? '');
   const [email, setEmail] = useState(employee?.email ?? '');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<Role>(employee?.role === 'ADMIN_HRD' ? 'ADMIN_HRD' : 'EMPLOYEE');
+  const [role, setRole] = useState<Role>('EMPLOYEE');
   const [jobTitle, setJobTitle] = useState(employee?.jobTitle ?? '');
   const [department, setDepartment] = useState(employee?.department ?? '');
   const [active, setActive] = useState(employee?.active ?? true);
@@ -36,19 +39,29 @@ export function EmployeeFormModal({ employee, onClose, onSave }: Props) {
     e.preventDefault();
     setError(null);
     if (!fullName.trim()) return setError('Full name is required');
+    if (!email.trim()) return setError('Email is required');
     if (!isEdit && password.length < 6) return setError('Password must be at least 6 characters');
-    if (isEdit && password && password.length < 6) return setError('New password must be at least 6 characters');
     setSaving(true);
     try {
-      await onSave({
-        email: email.trim(),
-        fullName: fullName.trim(),
-        password: password || undefined,
-        role,
-        jobTitle: jobTitle.trim() || null,
-        department: department.trim() || null,
-        active,
-      });
+      if (isEdit) {
+        await onUpdate({
+          fullName: fullName.trim(),
+          email: email.trim(),
+          jobTitle: jobTitle.trim() || null,
+          department: department.trim() || null,
+          active,
+        });
+      } else {
+        await onCreate({
+          email: email.trim(),
+          fullName: fullName.trim(),
+          password,
+          role: isSupervisor ? role : 'EMPLOYEE',
+          jobTitle: jobTitle.trim() || null,
+          department: department.trim() || null,
+          active,
+        });
+      }
     } catch (err) {
       setError(getErrorMessage(err, 'Failed to save employee'));
     } finally {
@@ -60,7 +73,13 @@ export function EmployeeFormModal({ employee, onClose, onSave }: Props) {
     <Modal
       open
       title={isEdit ? 'Edit Employee' : 'Add Employee'}
-      description={isEdit ? 'Update account details, role and status.' : 'Create a new account for your organization.'}
+      description={
+        isEdit
+          ? 'Update name, email, job details and status. Role and password cannot be changed here.'
+          : isSupervisor
+            ? 'Create a new account. Supervisors can create Employee, HRD Admin or Supervisor accounts.'
+            : 'Create a new Employee account. HRD accounts can only be created by a supervisor.'
+      }
       onClose={onClose}
       size="lg"
       footer={
@@ -103,26 +122,44 @@ export function EmployeeFormModal({ employee, onClose, onSave }: Props) {
               />
             </Field>
           </div>
-          <div className="sm:col-span-2">
-            <Field
-              label={isEdit ? 'New Password (optional)' : 'Password'}
-              hint={isEdit ? 'Leave blank to keep the current password.' : 'Minimum 6 characters.'}
-            >
-              <Input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                disabled={saving}
-              />
+
+          {!isEdit && (
+            <div className="sm:col-span-2">
+              <Field label="Password" hint="Minimum 6 characters.">
+                <Input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  disabled={saving}
+                />
+              </Field>
+            </div>
+          )}
+
+          {isEdit && (
+            <div className="sm:col-span-2 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600">
+              <span>
+                Role and password are locked here. The account owner can change their password from the{' '}
+                <span className="font-semibold text-slate-800">My Profile</span> page.
+              </span>
+            </div>
+          )}
+
+          {!isEdit && (
+            <Field label="Role">
+              {isSupervisor ? (
+                <Select value={role} onChange={(e) => setRole(e.target.value as Role)} disabled={saving}>
+                  <option value="EMPLOYEE">Employee</option>
+                  <option value="ADMIN_HRD">HRD Admin</option>
+                  <option value="SUPERVISOR">Supervisor</option>
+                </Select>
+              ) : (
+                <Input value="Employee" disabled />
+              )}
             </Field>
-          </div>
-          <Field label="Role">
-            <Select value={role} onChange={(e) => setRole(e.target.value as Role)} disabled={saving}>
-              <option value="EMPLOYEE">Employee</option>
-              <option value="ADMIN_HRD">HRD Admin</option>
-            </Select>
-          </Field>
+          )}
+
           <Field label="Status">
             <Select
               value={active ? 'active' : 'inactive'}

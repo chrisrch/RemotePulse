@@ -50,6 +50,10 @@ export function DataTable<T>({
   const colCount = columns.length + (actions ? 1 : 0);
   const primary = columns[0];
   const rest = columns.slice(1);
+  // Keep existing rows mounted while a new page/filter loads so the table
+  // height does not collapse and clamp the page scroll position to the top.
+  const showSkeleton = Boolean(loading) && rows.length === 0;
+  const dimmed = Boolean(loading) && rows.length > 0;
 
   const emptyBlock = (
     <div className="px-6 py-14 text-center">
@@ -70,7 +74,7 @@ export function DataTable<T>({
           <p className="text-sm font-medium text-slate-700">Could not load data</p>
           <p className="text-xs text-rose-600">{error}</p>
         </div>
-      ) : loading ? (
+      ) : showSkeleton ? (
         <>
           {/* Desktop / tablet skeleton */}
           <div className="hidden overflow-x-auto md:block">
@@ -128,7 +132,7 @@ export function DataTable<T>({
       ) : rows.length === 0 ? (
         emptyBlock
       ) : (
-        <>
+        <div className={`transition-opacity ${dimmed ? 'pointer-events-none opacity-60' : ''}`} aria-busy={dimmed}>
           {/* Desktop / tablet table */}
           <div className="hidden overflow-x-auto md:block">
             <table className="min-w-full border-separate border-spacing-0 text-sm">
@@ -194,7 +198,7 @@ export function DataTable<T>({
               </div>
             ))}
           </div>
-        </>
+        </div>
       )}
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 bg-slate-50/40 px-4 py-3 text-xs text-slate-500 sm:px-5">
@@ -205,7 +209,7 @@ export function DataTable<T>({
           <Button
             size="sm"
             variant="secondary"
-            disabled={page <= 1 || loading}
+            disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
             aria-label="Previous page"
           >
@@ -217,7 +221,7 @@ export function DataTable<T>({
           <Button
             size="sm"
             variant="secondary"
-            disabled={page >= totalPages || loading}
+            disabled={page >= totalPages}
             onClick={() => onPageChange(page + 1)}
             aria-label="Next page"
           >

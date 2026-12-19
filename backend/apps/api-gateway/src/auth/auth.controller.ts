@@ -8,6 +8,7 @@ import { AuthUserDto, LoginResultDto } from "@apps/dto/user";
 import { AUTH_PATTERNS, JwtPayload } from "@apps/shared";
 import { callRpc } from "../common/rpc";
 import { EMPLOYEE_CLIENT } from "../clients/clients.tokens";
+import { Audit } from "../common/audit.decorator";
 
 export class LoginBody {
   @IsEmail({}, { message: 'Email must be a valid email address' })
@@ -25,6 +26,7 @@ export class AuthController {
     private readonly jwt: JwtService,
   ) { }
 
+  @Audit('auth.login', { actorEmailFromBody: true, actorFromResultField: 'user' })
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)

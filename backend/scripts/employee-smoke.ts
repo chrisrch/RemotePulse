@@ -5,7 +5,9 @@ import { AUTH_PATTERNS, EMPLOYEE_PATTERNS } from '@apps/shared';
 
 const HOST = process.env.EMPLOYEE_HOST ?? '127.0.0.1';
 const PORT = Number(process.env.EMPLOYEE_TCP_PORT ?? '4001');
-const ADMIN_ID = process.env.TEST_ADMIN_ID ?? '11111111-1111-4111-8111-111111111111';
+const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? 'hrd@absensi.test';
+// Resolved at runtime: SQL seeds use a fixed UUID, Mongo seeds use ObjectIds.
+let ADMIN_ID = process.env.TEST_ADMIN_ID ?? '11111111-1111-4111-8111-111111111111';
 const RUN_ID = Date.now().toString(36);
 const TEST_EMAIL = `smoke.${RUN_ID}@absensi.test`;
 const TEST_PASSWORD = 'smoke-secret-123';
@@ -55,6 +57,14 @@ interface AuthUserDto {
 
 async function main() {
   await client.connect();
+
+  // Resolve the ADMIN_HRD id so the test works on every backend (SQL UUID vs Mongo ObjectId).
+  const adminLookup = await call<{ items: EmployeeDto[] }>(EMPLOYEE_PATTERNS.LIST, {
+    search: ADMIN_EMAIL,
+    page: 1,
+    limit: 1,
+  });
+  if (adminLookup?.items?.[0]?.id) ADMIN_ID = adminLookup.items[0].id;
 
   // ---- validation / duplicate errors on create ----
   await expectError('create-bad-email', EMPLOYEE_PATTERNS.CREATE, {
@@ -132,26 +142,132 @@ async function main() {
     items: listSearch.items.length,
   });
 
-  // ---- update ----
+  // ---- update (HRD can change name/email/job/active; role and password locked) ----
+  await expectError('update-role-forbidden', EMPLOYEE_PATTERNS.UPDATE, {
+    id: created.id,
+    dto: { role: 'ADMIN_HRD' },
+  }, 403);
+  await expectError('update-password-forbidden', EMPLOYEE_PATTERNS.UPDATE, {
+    id: created.id,
+    dto: { password: 'hacked-password' },
+  }, 403);
+
   const updated = await call<EmployeeDto>(EMPLOYEE_PATTERNS.UPDATE, {
     id: created.id,
-    dto: { fullName: 'Smoke Tester Updated', jobTitle: 'Senior QA', department: 'Quality' },
+    dto: {
+      fullName: 'Smoke Tester Updated',
+      email: `renamed.${RUN_ID}@absensi.test`,
+      jobTitle: 'Senior QA',
+      department: 'Quality',
+    },
   });
   check(
     'update',
-    updated?.fullName === 'Smoke Tester Updated' && updated.jobTitle === 'Senior QA' && updated.department === 'Quality',
+    updated?.fullName === 'Smoke Tester Updated' &&
+      updated?.email === `renamed.${RUN_ID}@absensi.test` &&
+      updated?.jobTitle === 'Senior QA' &&
+      updated?.department === 'Quality' &&
+      updated?.role === 'EMPLOYEE',
     updated,
   );
   await expectError('update-not-found', EMPLOYEE_PATTERNS.UPDATE, {
     id: '00000000-0000-4000-8000-000000000000',
-    dto: { fullName: 'Ghost' },
+    dto: { jobTitle: 'Ghost' },
   }, 404);
+
+  // ---- HRD cannot create ADMIN_HRD; supervisor can ----
+  await expectError('create-admin-by-hrd-forbidden', EMPLOYEE_PATTERNS.CREATE, {
+    email: `hrdattempt.${RUN_ID}@absensi.test`,
+    fullName: 'HRD Attempt',
+    password: 'secret123',
+    role: 'ADMIN_HRD',
+  }, 403);
+  const tempAdmin = await call<EmployeeDto>(EMPLOYEE_PATTERNS.CREATE, {
+    email: `tempadmin.${RUN_ID}@absensi.test`,
+    fullName: 'Temp Admin',
+    password: 'secret123',
+    role: 'ADMIN_HRD',
+    actorRole: 'SUPERVISOR',
+  });
+  check('create-admin-by-supervisor', tempAdmin?.role === 'ADMIN_HRD', tempAdmin);
+  const deletedAdmin = await call<{ deleted: boolean }>(EMPLOYEE_PATTERNS.DELETE, {
+    id: tempAdmin.id,
+    actorRole: 'SUPERVISOR',
+  });
+  check('delete-admin-by-supervisor', deletedAdmin?.deleted === true, deletedAdmin);
+
+  // ---- owner profile: password only (name/email are HRD-managed) ----
+  // Supervisor may change own identity
+  const supervisor = await call<EmployeeDto>(EMPLOYEE_PATTERNS.CREATE, {
+    email: `sup.self.${RUN_ID}@absensi.test`,
+    fullName: 'Supervisor Self',
+    password: TEST_PASSWORD,
+    role: 'SUPERVISOR',
+    actorRole: 'SUPERVISOR',
+  });
+  const supSelfUpdated = await call<EmployeeDto>(EMPLOYEE_PATTERNS.UPDATE_PROFILE, {
+    id: supervisor.id,
+    dto: { fullName: 'Supervisor Renamed', currentPassword: TEST_PASSWORD },
+  });
+  check('profile-supervisor-name-self-edit', supSelfUpdated?.fullName === 'Supervisor Renamed', supSelfUpdated);
+  await expectError('profile-supervisor-email-needs-current-password', EMPLOYEE_PATTERNS.UPDATE_PROFILE, {
+    id: supervisor.id,
+    dto: { email: `sup.new.${RUN_ID}@absensi.test` },
+  }, 422);
+  const supEmailUpdated = await call<EmployeeDto>(EMPLOYEE_PATTERNS.UPDATE_PROFILE, {
+    id: supervisor.id,
+    dto: { email: `sup.new.${RUN_ID}@absensi.test`, currentPassword: TEST_PASSWORD },
+  });
+  check('profile-supervisor-email-self-edit', supEmailUpdated?.email === `sup.new.${RUN_ID}@absensi.test`, supEmailUpdated);
+  await call<{ deleted: boolean }>(EMPLOYEE_PATTERNS.DELETE, { id: supervisor.id, actorRole: 'SUPERVISOR' });
+
+  await expectError('profile-email-forbidden', EMPLOYEE_PATTERNS.UPDATE_PROFILE, {
+    id: created.id,
+    dto: { email: `self.${RUN_ID}@absensi.test`, currentPassword: TEST_PASSWORD },
+  }, 403);
+  await expectError('profile-name-forbidden', EMPLOYEE_PATTERNS.UPDATE_PROFILE, {
+    id: created.id,
+    dto: { fullName: 'Self Renamed', currentPassword: TEST_PASSWORD },
+  }, 403);
+  await expectError('profile-without-current-password', EMPLOYEE_PATTERNS.UPDATE_PROFILE, {
+    id: created.id,
+    dto: { newPassword: 'another-password-789' },
+  }, 422);
+  await expectError('profile-wrong-current-password', EMPLOYEE_PATTERNS.UPDATE_PROFILE, {
+    id: created.id,
+    dto: { currentPassword: 'wrong-password', newPassword: 'another-password-789' },
+  }, 401);
+  await expectError('profile-empty', EMPLOYEE_PATTERNS.UPDATE_PROFILE, {
+    id: created.id,
+    dto: {},
+  }, 422);
+
+  const newPassword = 'smoke-new-password-456';
+  const updatedProfile = await call<EmployeeDto>(EMPLOYEE_PATTERNS.UPDATE_PROFILE, {
+    id: created.id,
+    dto: { currentPassword: TEST_PASSWORD, newPassword },
+  });
+  check(
+    'profile-password-update',
+    updatedProfile?.email === `renamed.${RUN_ID}@absensi.test` &&
+      updatedProfile?.fullName === 'Smoke Tester Updated',
+    updatedProfile,
+  );
+  await expectError('login-old-password-fail', AUTH_PATTERNS.LOGIN, {
+    email: `renamed.${RUN_ID}@absensi.test`,
+    password: TEST_PASSWORD,
+  }, 401);
+  const relogin = await call<AuthUserDto>(AUTH_PATTERNS.LOGIN, {
+    email: `renamed.${RUN_ID}@absensi.test`,
+    password: newPassword,
+  });
+  check('login-after-password-change', relogin?.id === created.id, relogin);
 
   // ---- deactivate blocks login, reactivate restores ----
   await call<EmployeeDto>(EMPLOYEE_PATTERNS.UPDATE, { id: created.id, dto: { active: false } });
   await expectError('login-deactivated', AUTH_PATTERNS.LOGIN, {
-    email: TEST_EMAIL,
-    password: TEST_PASSWORD,
+    email: `renamed.${RUN_ID}@absensi.test`,
+    password: newPassword,
   }, 401);
   await call<EmployeeDto>(EMPLOYEE_PATTERNS.UPDATE, { id: created.id, dto: { active: true } });
 

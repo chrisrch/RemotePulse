@@ -7,6 +7,8 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   login: (token: string, user: User) => void;
   logout: () => void;
+  /** Refresh stored user (and optionally rotate token) after profile changes. */
+  updateSession: (token: string | null, user: User) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -25,9 +27,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const updateSession = useCallback((token: string | null, nextUser: User) => {
+    if (token) tokenStorage.set(token);
+    tokenStorage.setUser(nextUser);
+    setUser(nextUser);
+  }, []);
+
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isAuthenticated: Boolean(user && tokenStorage.get()), login, logout }),
-    [user, login, logout],
+    () => ({ user, isAuthenticated: Boolean(user && tokenStorage.get()), login, logout, updateSession }),
+    [user, login, logout, updateSession],
   );
 
   return <AuthContext.Provider value={value}> {children} </AuthContext.Provider>;

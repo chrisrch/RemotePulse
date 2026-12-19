@@ -3,9 +3,9 @@ import { Role, ROLE_ADMIN_HRD, ROLE_EMPLOYEE, ROLE_SUPERVISOR } from './dto/user
 export * from './database';
 export * from './domain/employee.entity';
 export * from './domain/attendance.entity';
+export * from './domain/audit.entity'
 export * from './domain/error'
 export * from './dto/attendance'
-export * from './config/app-config.module';
 
 export interface JwtPayload {
   sub: string;
@@ -28,12 +28,14 @@ export const EMPLOYEE_PATTERNS = {
   GET: { cmd: 'employee.get' },
   CREATE: { cmd: 'employee.create' },
   UPDATE: { cmd: 'employee.update' },
+  UPDATE_PROFILE: { cmd: 'employee.updateProfile' },
   DELETE: { cmd: 'employee.delete' },
 } as const;
 
 export const ATTENDANCE_PATTERNS = {
   CREATE: { cmd: 'attendance.create' },
   UPDATE: { cmd: 'attendance.update' },
+  REVIEW: { cmd: 'attendance.review' },
   MY_HISTORY: { cmd: 'attendance.myHistory' },
   LIST_ALL: { cmd: 'attendance.listAll' },
   GET: { cmd: 'attendance.get' },

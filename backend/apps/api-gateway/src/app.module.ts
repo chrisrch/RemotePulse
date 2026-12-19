@@ -7,11 +7,13 @@ import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { RolesGuard } from './auth/roles.guard';
 import { HealthController } from './health.controller';
 import { AuthController } from './auth/auth.controller';
+import { ProfileController } from './auth/profile.controller';
 import { EmployeesController } from './employees/employees.controller';
 import { AttendanceController, FilesController } from './attendance/attendance.controller';
 import { AuditInterceptor } from './common/audit.interceptor';
 import { AuditService } from './common/audit.service';
 import { GatewayClientsModule } from './clients/clients.module';
+import { AuditController } from './audit/audit.controller';
 
 @Module({
   imports: [
@@ -28,7 +30,7 @@ import { GatewayClientsModule } from './clients/clients.module';
     }),
     GatewayClientsModule,
   ],
-  controllers: [HealthController, AuthController, EmployeesController, AttendanceController, FilesController],
+  controllers: [HealthController, AuthController, ProfileController, EmployeesController, AttendanceController, FilesController, AuditController],
   providers: [
     AuditService,
     { provide: APP_GUARD, useClass: JwtAuthGuard },

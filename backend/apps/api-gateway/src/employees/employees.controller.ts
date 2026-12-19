@@ -9,6 +9,7 @@ import { CurrentUser } from "../auth/current-user.decorator";
 import { EMPLOYEE_CLIENT } from "../clients/clients.tokens";
 import { ClientProxy } from "@nestjs/microservices";
 import { callRpc } from "../common/rpc";
+import { Audit } from "../common/audit.decorator";
 
 export class ListEmployeesQuery implements ListQueryDto {
   @IsOptional()
@@ -62,6 +63,7 @@ export class CreateEmployeeBody implements CreateEmployeeDto {
   active?: boolean;
 }
 
+/** HRD/supervisor may change name/email, job metadata and activation — not role or password. */
 export class UpdateEmployeeBody implements UpdateEmployeeDto {
   @IsOptional()
   @IsEmail({}, { message: 'Email must be a valid email address' })
@@ -72,16 +74,6 @@ export class UpdateEmployeeBody implements UpdateEmployeeDto {
   @MinLength(1, { message: 'Full name cannot be empty' })
   @MaxLength(120)
   fullName?: string;
-
-  @IsOptional()
-  @IsString()
-  @MinLength(6, { message: 'Password must be at least 6 characters' })
-  @MaxLength(72)
-  password?: string;
-
-  @IsOptional()
-  @IsIn(ASSIGNABLE_ROLES, { message: `role must be one of: ${ASSIGNABLE_ROLES.join(', ')}` })
-  role?: Role;
 
   @IsOptional()
   @IsString()
@@ -119,11 +111,13 @@ export class EmployeesController {
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
+  @Audit('employee.create', { targetFromResult: 'id' })
   create(@CurrentUser() user: JwtPayload, @Body() body: CreateEmployeeBody): Promise<EmployeeDto> {
     return callRpc(this.employees, EMPLOYEE_PATTERNS.CREATE, { ...body, actorRole: user.role });
   }
 
   @Patch(':id')
+  @Audit('employee.update', { targetParam: 'id' })
   update(
     @CurrentUser() user: JwtPayload,
     @Param('id') id: string,
@@ -133,7 +127,18 @@ export class EmployeesController {
   }
 
   @Delete(':id')
-  remove(@CurrentUser() user: JwtPayload, @Param('id') id: string): Promise<{ deleted: true }> {
-    return callRpc(this.employees, EMPLOYEE_PATTERNS.DELETE, { id, actorRole: user.role });
+  @Audit('employee.delete', { targetParam: 'id' })
+  async remove(@CurrentUser() user: JwtPayload, @Param('id') id: string): Promise<{ deleted: true; email?: string }> {
+    // Read the account first so the audit trail can record the deleted email
+    // (after deletion the id can no longer be resolved to an email).
+    let email: string | undefined;
+    try {
+      const existing = await callRpc<EmployeeDto>(this.employees, EMPLOYEE_PATTERNS.GET, { id });
+      email = existing.email;
+    } catch {
+      /* keep going: delete will surface the real error */
+    }
+    const result = await callRpc<{ deleted: true }>(this.employees, EMPLOYEE_PATTERNS.DELETE, { id, actorRole: user.role });
+    return { ...result, email };
   }
 }
