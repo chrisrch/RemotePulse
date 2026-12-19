@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { lockBodyScroll, unlockBodyScroll } from '../lib/scrollLock';
 import { roleLabel, type Role } from '../types';
 import { Icon, type IconName } from './ui/Icon';
 
@@ -11,12 +12,20 @@ interface NavItem {
 }
 
 const NAV_BY_ROLE: Record<Role, NavItem[]> = {
-  EMPLOYEE: [{ to: '/employee/attendance', label: 'My Attendance', icon: 'clock' }],
+  EMPLOYEE: [
+    { to: '/employee/attendance', label: 'My Attendance', icon: 'clock' },
+    { to: '/profile', label: 'My Profile', icon: 'user' },
+  ],
   ADMIN_HRD: [
     { to: '/admin/employees', label: 'Employees', icon: 'users' },
     { to: '/admin/attendance', label: 'Attendance Monitor', icon: 'activity' },
+    { to: '/profile', label: 'My Profile', icon: 'user' },
   ],
-  SUPERVISOR: [{ to: '/supervisor/audit', label: 'Audit Trail', icon: 'shield' }],
+  SUPERVISOR: [
+    { to: '/supervisor/employees', label: 'Employees', icon: 'users' },
+    { to: '/supervisor/audit', label: 'Audit Trail', icon: 'shield' },
+    { to: '/profile', label: 'My Profile', icon: 'user' },
+  ],
 };
 
 const PORTAL_LABEL: Record<Role, string> = {
@@ -62,11 +71,8 @@ export function Layout({ children }: { children: ReactNode }) {
   // Lock body scroll while the mobile drawer is open
   useEffect(() => {
     if (!mobileOpen) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prev;
-    };
+    lockBodyScroll();
+    return () => unlockBodyScroll();
   }, [mobileOpen]);
 
   if (!user) return null;

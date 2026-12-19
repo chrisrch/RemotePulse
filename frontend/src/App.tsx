@@ -1,14 +1,16 @@
 import { useEffect } from 'react';
-import { Navigate, Route, Routes, useNavigate } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { setUnauthorizedHandler } from './api/axios';
 import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { ToastProvider } from './components/ui/Toast';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { resetBodyScrollLock } from './lib/scrollLock';
 import { AdminAttendancePage } from './pages/AdminAttendancePage';
 import { AdminEmployeesPage } from './pages/AdminEmployeesPage';
 import { EmployeeAttendancePage } from './pages/EmployeeAttendancePage';
 import { LoginPage } from './pages/LoginPage';
+import { ProfilePage } from './pages/ProfilePage';
 import { SupervisorAuditPage } from './pages/SupervisorAuditPage';
 import { homePathForRole } from './types';
 
@@ -21,6 +23,7 @@ function HomeRedirect() {
 function AppRoutes() {
   const { logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -28,6 +31,13 @@ function AppRoutes() {
       navigate('/login', { replace: true });
     });
   }, [logout, navigate]);
+
+  // Prevent leftover scroll locks (modal / mobile drawer) from a previous page
+  // blocking scroll after navigation, and start new pages at the top.
+  useEffect(() => {
+    resetBodyScrollLock();
+    window.scrollTo(0, 0);
+  }, [location.pathname]);
 
   return (
     <Routes>
@@ -60,6 +70,27 @@ function AppRoutes() {
           <ProtectedRoute roles={['ADMIN_HRD']}>
             <Layout>
               <AdminAttendancePage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/profile"
+        element={
+          <ProtectedRoute>
+            <Layout>
+              <ProfilePage />
+            </Layout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/supervisor/employees"
+        element={
+          <ProtectedRoute roles={['SUPERVISOR']}>
+            <Layout>
+              <AdminEmployeesPage />
             </Layout>
           </ProtectedRoute>
         }

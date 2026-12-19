@@ -9,7 +9,7 @@ import { Input, Select } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
 import { PageHeader } from '../components/ui/PageHeader';
 import { StatCard } from '../components/ui/StatCard';
-import type { AuditEvent, AuditOutcome } from '../types';
+import { roleLabel, roleTone, type AuditEvent, type AuditOutcome } from '../types';
 
 const ACTIONS: { value: string; label: string }[] = [
   { value: '', label: 'All actions' },
@@ -18,6 +18,9 @@ const ACTIONS: { value: string; label: string }[] = [
   { value: 'employee.update', label: 'Employee update' },
   { value: 'employee.delete', label: 'Employee delete' },
   { value: 'attendance.clockIn', label: 'Attendance clock-in' },
+  { value: 'attendance.update', label: 'Attendance update' },
+  { value: 'attendance.review', label: 'Attendance review' },
+  { value: 'profile.update', label: 'Profile update' },
 ];
 
 const OUTCOMES: { value: string; label: string }[] = [
@@ -34,12 +37,15 @@ function actionLabel(action: string) {
   return ACTIONS.find((a) => a.value === action)?.label ?? action;
 }
 
-const ACTION_TONE: Record<string, 'sky' | 'emerald' | 'amber' | 'rose' | 'indigo' | 'slate'> = {
+const ACTION_TONE: Record<string, 'sky' | 'emerald' | 'amber' | 'rose' | 'indigo' | 'slate' | 'violet'> = {
   'auth.login': 'sky',
   'employee.create': 'emerald',
   'employee.update': 'indigo',
   'employee.delete': 'rose',
   'attendance.clockIn': 'amber',
+  'attendance.update': 'indigo',
+  'attendance.review': 'sky',
+  'profile.update': 'violet',
 };
 
 export function SupervisorAuditPage() {
@@ -132,7 +138,13 @@ export function SupervisorAuditPage() {
       render: (r) => (
         <div>
           <div className="font-semibold text-slate-800">{r.actorEmail ?? 'Unknown'}</div>
-          <div className="text-xs text-slate-500">{r.actorRole ?? '—'}</div>
+          {r.actorRole ? (
+            <div className="mt-1">
+              <Badge tone={roleTone(r.actorRole)}>{roleLabel(r.actorRole)}</Badge>
+            </div>
+          ) : (
+            <div className="text-xs text-slate-500">—</div>
+          )}
         </div>
       ),
     },
@@ -153,13 +165,18 @@ export function SupervisorAuditPage() {
       ),
     },
     {
-      key: 'targetId',
+      key: 'targetEmail',
       header: 'Target',
-      render: (r) => (
-        <span className="block max-w-[140px] truncate font-mono text-xs text-slate-600" title={r.targetId ?? undefined}>
-          {r.targetId ?? '—'}
-        </span>
-      ),
+      render: (r) =>
+        r.targetEmail ? (
+          <span className="block max-w-[180px] truncate text-xs font-medium text-slate-700" title={r.targetEmail}>
+            {r.targetEmail}
+          </span>
+        ) : (
+          <span className="block max-w-[140px] truncate font-mono text-xs text-slate-400" title={r.targetId ?? undefined}>
+            {r.targetId ?? '—'}
+          </span>
+        ),
     },
   ];
 
@@ -198,10 +215,10 @@ export function SupervisorAuditPage() {
             className="w-full rounded-lg border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-base shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/10 sm:text-sm"
           />
         </div>
-        <label className="min-w-0 text-xs font-medium text-slate-500">
+        <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-slate-500">
           Action
           <Select
-            className="mt-1 !w-full sm:!h-9 sm:!w-auto sm:!py-1.5"
+            className="!w-full sm:!h-9 sm:!w-auto sm:!py-1.5"
             value={action}
             onChange={(e) => {
               setAction(e.target.value);
@@ -215,10 +232,10 @@ export function SupervisorAuditPage() {
             ))}
           </Select>
         </label>
-        <label className="min-w-0 text-xs font-medium text-slate-500">
+        <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-slate-500">
           Outcome
           <Select
-            className="mt-1 !w-full sm:!h-9 sm:!w-auto sm:!py-1.5"
+            className="!w-full sm:!h-9 sm:!w-auto sm:!py-1.5"
             value={outcome}
             onChange={(e) => {
               setOutcome(e.target.value);
@@ -232,11 +249,11 @@ export function SupervisorAuditPage() {
             ))}
           </Select>
         </label>
-        <label className="min-w-0 text-xs font-medium text-slate-500">
+        <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-slate-500">
           From
           <Input
             type="date"
-            className="mt-1 !w-full sm:!h-9 sm:!w-auto sm:!py-1.5"
+            className="!w-full sm:!h-9 sm:!w-auto sm:!py-1.5"
             value={from}
             onChange={(e) => {
               setFrom(e.target.value);
@@ -244,11 +261,11 @@ export function SupervisorAuditPage() {
             }}
           />
         </label>
-        <label className="min-w-0 text-xs font-medium text-slate-500">
+        <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-slate-500">
           To
           <Input
             type="date"
-            className="mt-1 !w-full sm:!h-9 sm:!w-auto sm:!py-1.5"
+            className="!w-full sm:!h-9 sm:!w-auto sm:!py-1.5"
             value={to}
             onChange={(e) => {
               setTo(e.target.value);
@@ -314,9 +331,13 @@ export function SupervisorAuditPage() {
               <div>
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Actor</div>
                 <div className="mt-0.5 font-medium text-slate-800">{selected.actorEmail ?? 'Unknown'}</div>
-                <div className="text-xs text-slate-500">
-                  {selected.actorRole ?? '—'}
-                  {selected.actorId ? ` · ${selected.actorId}` : ''}
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  {selected.actorRole ? (
+                    <Badge tone={roleTone(selected.actorRole)}>{roleLabel(selected.actorRole)}</Badge>
+                  ) : (
+                    <span className="text-xs text-slate-500">—</span>
+                  )}
+                  {selected.actorId && <span className="text-xs text-slate-500">{selected.actorId}</span>}
                 </div>
               </div>
               <div>
@@ -331,8 +352,13 @@ export function SupervisorAuditPage() {
             </div>
 
             <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Target ID</div>
-              <div className="mt-0.5 break-all font-mono text-sm text-slate-800">{selected.targetId ?? '—'}</div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Target</div>
+              <div className="mt-0.5 break-all text-sm font-medium text-slate-800">
+                {selected.targetEmail ?? '—'}
+              </div>
+              {selected.targetId && (
+                <div className="mt-1 break-all font-mono text-xs text-slate-500">{selected.targetId}</div>
+              )}
             </div>
 
             {selected.reason && (
